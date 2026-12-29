@@ -1,5 +1,11 @@
 import {
+  coordKey,
+  getDetachedBoardKeys,
+  getLevelBoardCoords,
+} from './hexGrid';
+import {
   DEFAULT_SANCTUARY_MIN_COINS,
+  GameMode,
   LIFE_REGEN_MS,
   LevelDefinition,
   MAX_LIVES,
@@ -94,43 +100,49 @@ export const LEVELS: LevelDefinition[] = [
     level: 1,
     title: 'Primeiro Elixir',
     tierLabel: 'Floresta',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'hexagon',
     storyChapter: 'forest',
     storyLine: 'Entra na Floresta dos Sussurros e recolhe folhas verdes e cogumelos vermelhos para o primeiro elixir!',
-    moves: 18,
+    moves: 22,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry'],
     objectives: [
       { resource: 'wood', target: 20 },
       { resource: 'stone', target: 16 },
     ],
     weights: { wood: 1.12, stone: 1.08, crystal: 0.95, energy: 0.95, berry: 0.95 },
+    relicSpawns: [{ q: 0, r: -3 }],
+    sanctuaryCells: [{ q: 0, r: 3 }, { q: -1, r: 3 }],
+    relicTarget: 1,
   },
   {
     level: 2,
     title: 'Stone Ridge',
     tierLabel: 'Diamond',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'diamond',
     storyChapter: 'forest',
     storyLine: 'Carve a clear trail up the tall lozenge terrace.',
-    moves: 19,
+    moves: 23,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry'],
     objectives: [
       { resource: 'wood', target: 24 },
       { resource: 'stone', target: 20 },
     ],
     weights: { wood: 1.12, stone: 1.08, crystal: 0.95, energy: 0.95, berry: 0.95 },
+    relicSpawns: [{ q: 1, r: -3 }],
+    sanctuaryCells: [{ q: -1, r: 3 }, { q: -2, r: 3 }],
+    relicTarget: 1,
   },
   {
     level: 3,
     title: 'Frost Meadow',
     tierLabel: 'Frost',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'hexagon',
     storyChapter: 'forest',
     storyLine: 'Rotate frosted timber next to warm clusters to thaw the ice.',
-    moves: 20,
+    moves: 24,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry'],
     objectives: [
       { resource: 'wood', target: 24 },
@@ -139,6 +151,9 @@ export const LEVELS: LevelDefinition[] = [
     ],
     weights: { wood: 1.08, stone: 1.05, crystal: 0.95, energy: 0.95, berry: 1.05 },
     frozenCells: [{ q: 1, r: 0 }, { q: -1, r: 0 }, { q: 0, r: 1 }],
+    relicSpawns: [{ q: 0, r: -3 }],
+    sanctuaryCells: [{ q: 0, r: 3 }, { q: -1, r: 3 }],
+    relicTarget: 1,
   },
 
   // CHAPTER 2: SUNLIT SANCTUARY
@@ -165,11 +180,11 @@ export const LEVELS: LevelDefinition[] = [
     level: 5,
     title: 'Crystal Hollow',
     tierLabel: 'Temple',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'temple',
     storyChapter: 'crystal',
     storyLine: 'Corta as Raízes Espinhosas com recolhas adjacentes para soltar o templo dos cristais!',
-    moves: 21,
+    moves: 25,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry', 'ember'],
     objectives: [
       { resource: 'wood', target: 22 },
@@ -179,16 +194,19 @@ export const LEVELS: LevelDefinition[] = [
     weights: { wood: 1.08, stone: 0.95, crystal: 1.08, energy: 0.95, berry: 1.08, ember: 0.95 },
     frozenCells: [{ q: 2, r: -1 }, { q: -2, r: 1 }],
     vineCells: [{ q: 0, r: -2 }, { q: 0, r: 2 }],
+    relicSpawns: [{ q: 0, r: -3 }],
+    sanctuaryCells: [{ q: -1, r: 3 }, { q: 1, r: 3 }],
+    relicTarget: 1,
   },
   {
     level: 6,
     title: 'Silent Seals',
     tierLabel: 'Null Cells',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'hexagon',
     storyChapter: 'crystal',
     storyLine: 'Rotate tiles off violet Null Cells to break their silence.',
-    moves: 21,
+    moves: 25,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry', 'ember'],
     objectives: [
       { resource: 'stone', target: 20 },
@@ -198,6 +216,9 @@ export const LEVELS: LevelDefinition[] = [
     weights: { wood: 0.95, stone: 1.05, crystal: 1.08, energy: 0.95, berry: 1.08, ember: 0.95 },
     inactiveCells: [{ q: 0, r: 0 }, { q: 2, r: -1 }, { q: -2, r: 1 }],
     starterSpecials: [{ q: 1, r: 0, special: 'bomb' }],
+    relicSpawns: [{ q: 0, r: -3 }],
+    sanctuaryCells: [{ q: 0, r: 3 }, { q: -1, r: 3 }],
+    relicTarget: 1,
   },
 
   // CHAPTER 2 (continued): TWIN SHRINES
@@ -226,11 +247,11 @@ export const LEVELS: LevelDefinition[] = [
     level: 8,
     title: 'Spark Foundry',
     tierLabel: 'Ring',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'ring',
     storyChapter: 'foundry',
     storyLine: 'Cuidado com as Teias de Aranha no anel — rodar uma teia custa +1 jogada até a limpares!',
-    moves: 22,
+    moves: 26,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry', 'ember'],
     objectives: [
       { resource: 'crystal', target: 20 },
@@ -241,16 +262,19 @@ export const LEVELS: LevelDefinition[] = [
     inactiveCells: [{ q: 2, r: -2 }, { q: -2, r: 2 }],
     webCells: [{ q: 3, r: -1 }, { q: -3, r: 1 }, { q: 0, r: -3 }],
     starterSpecials: [{ q: 0, r: 3, special: 'bomb' }],
+    relicSpawns: [{ q: 0, r: -4 }],
+    sanctuaryCells: [{ q: 0, r: 4 }, { q: -1, r: 4 }],
+    relicTarget: 1,
   },
   {
     level: 9,
     title: 'Prism Relay',
     tierLabel: 'Hourglass',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'hourglass',
     storyChapter: 'foundry',
     storyLine: 'O Cristal Invertido na ponte gira o anel ao contrário — usa-o a teu favor ou parte-o com a Bomba!',
-    moves: 22,
+    moves: 26,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry', 'ember'],
     objectives: [
       { resource: 'crystal', target: 22 },
@@ -265,6 +289,9 @@ export const LEVELS: LevelDefinition[] = [
       { q: 0, r: 0, special: 'bomb' },
       { q: 1, r: 0, special: 'rainbow' },
     ],
+    relicSpawns: [{ q: 1, r: -3 }],
+    sanctuaryCells: [{ q: -1, r: 3 }, { q: 1, r: 3 }],
+    relicTarget: 1,
   },
 
   // CHAPTER 5: GILDED CITADEL
@@ -293,11 +320,11 @@ export const LEVELS: LevelDefinition[] = [
     level: 11,
     title: 'Gilded Citadel',
     tierLabel: 'Gold & Seals',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'hexagon',
     storyChapter: 'citadel',
     storyLine: 'Crack reinforced alpine stone to unlock the royal treasury.',
-    moves: 24,
+    moves: 28,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'gold', 'berry'],
     objectives: [
       { resource: 'crystal', target: 20 },
@@ -308,16 +335,19 @@ export const LEVELS: LevelDefinition[] = [
     reinforcedCells: [{ q: 2, r: -1 }, { q: -2, r: 1 }],
     inactiveCells: [{ q: 0, r: 2 }, { q: 0, r: -2 }, { q: 1, r: -1 }],
     starterSpecials: [{ q: 0, r: 0, special: 'magnet', targetResource: 'gold' }],
+    relicSpawns: [{ q: 0, r: -3 }],
+    sanctuaryCells: [{ q: 0, r: 3 }, { q: -1, r: 3 }],
+    relicTarget: 1,
   },
   {
     level: 12,
     title: 'Magnetic Vault',
     tierLabel: 'Ring',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'ring',
     storyChapter: 'foundry',
     storyLine: 'Dissipa as Bolhas de Fumo no anel antes que se espalhem a cada 2 rotações!',
-    moves: 25,
+    moves: 29,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'gold', 'ember'],
     objectives: [
       { resource: 'crystal', target: 20 },
@@ -334,6 +364,9 @@ export const LEVELS: LevelDefinition[] = [
       { q: 0, r: 3, special: 'magnet', targetResource: 'crystal' },
       { q: 1, r: 2, special: 'bomb' },
     ],
+    relicSpawns: [{ q: 1, r: -4 }],
+    sanctuaryCells: [{ q: 0, r: 4 }, { q: -1, r: 4 }],
+    relicTarget: 1,
   },
   {
     level: 13,
@@ -415,11 +448,11 @@ export const LEVELS: LevelDefinition[] = [
     title: 'Borda da Cratera',
     tierLabel: 'Difícil',
     difficulty: 'hard',
-    mode: 'collect',
+    mode: 'hybrid',
     boardShape: 'ring',
     storyChapter: 'volcano',
     storyLine: 'Parte as Pedras de Magma no anel da cratera (2 recolhas adjacentes ou 1 Especial)!',
-    moves: 23,
+    moves: 27,
     allowedResources: ['wood', 'stone', 'crystal', 'energy', 'berry', 'ember'],
     objectives: [
       { resource: 'ember', target: 26 },
@@ -432,6 +465,9 @@ export const LEVELS: LevelDefinition[] = [
     inactiveCells: [{ q: 2, r: -2 }, { q: -2, r: 2 }, { q: 2, r: 0 }],
     magmaCells: [{ q: 3, r: -2 }, { q: -3, r: 2 }],
     starterSpecials: [{ q: 0, r: 2, special: 'bomb' }],
+    relicSpawns: [{ q: 1, r: -4 }],
+    sanctuaryCells: [{ q: 0, r: 4 }, { q: -1, r: 4 }],
+    relicTarget: 1,
   },
   {
     level: 17,
@@ -699,6 +735,83 @@ export function ensureMinAllowedResources(list: ResourceType[]): ResourceType[] 
   return unique;
 }
 
+export function ensureLevelHasFairy(lvl: LevelDefinition): LevelDefinition {
+  const existingRelics = lvl.relicSpawns ?? [];
+  const existingSanctuaries = lvl.sanctuaryCells ?? [];
+  const mode: GameMode =
+    (lvl.objectives ?? []).length > 0 ? 'hybrid' : 'sanctuary';
+
+  if (existingRelics.length > 0 && existingSanctuaries.length > 0) {
+    return {
+      ...lvl,
+      mode,
+      relicTarget: Math.min(
+        existingRelics.length,
+        Math.max(1, lvl.relicTarget || existingRelics.length)
+      ),
+    };
+  }
+
+  const relicSpawns = [...existingRelics];
+  const sanctuaryCells = [...existingSanctuaries];
+  const coords = getLevelBoardCoords(lvl);
+  const detached = getDetachedBoardKeys(coords);
+  const active = coords.filter((c) => !detached.has(coordKey(c.q, c.r)));
+  const blocked = new Set<string>();
+  const block = (cells?: ReadonlyArray<{ q: number; r: number }>) => {
+    for (const c of cells ?? []) blocked.add(coordKey(c.q, c.r));
+  };
+  block(lvl.walls);
+  block(lvl.frozenCells);
+  block(lvl.reinforcedCells);
+  block(lvl.vineCells);
+  block(lvl.webCells);
+  block(lvl.smokeCells);
+  block(lvl.cursedCells);
+  block(lvl.mirrorCells);
+  block(lvl.magmaCells);
+  block(lvl.inactiveCells);
+  block(lvl.starterSpecials);
+  block(relicSpawns);
+  block(sanctuaryCells);
+
+  const free = () =>
+    active.filter((c) => !blocked.has(coordKey(c.q, c.r)));
+
+  if (relicSpawns.length === 0) {
+    const candidates = [...free()].sort((a, b) => a.r - b.r || a.q - b.q);
+    const pick = candidates[0];
+    if (pick) {
+      relicSpawns.push(pick);
+      blocked.add(coordKey(pick.q, pick.r));
+    }
+  }
+  if (sanctuaryCells.length === 0) {
+    const candidates = [...free()].sort((a, b) => b.r - a.r || b.q - a.q);
+    for (const pick of candidates) {
+      if (sanctuaryCells.length >= 2) break;
+      sanctuaryCells.push(pick);
+      blocked.add(coordKey(pick.q, pick.r));
+    }
+  }
+
+  const relicTarget = Math.min(
+    relicSpawns.length,
+    Math.max(1, lvl.relicTarget || relicSpawns.length)
+  );
+  return {
+    ...lvl,
+    mode,
+    relicSpawns,
+    sanctuaryCells,
+    relicTarget: relicTarget > 0 ? relicTarget : undefined,
+    minCoins:
+      mode === 'sanctuary' && !lvl.minCoins
+        ? DEFAULT_SANCTUARY_MIN_COINS
+        : lvl.minCoins,
+  };
+}
+
 export function loadCustomLevels(): LevelDefinition[] {
   try {
     const raw = window.localStorage.getItem(CUSTOM_LEVELS_KEY);
@@ -729,7 +842,7 @@ export function loadCustomLevels(): LevelDefinition[] {
             }
           }
         }
-        return {
+        return ensureLevelHasFairy({
           ...lvl,
           allowedResources: safeAllowed,
           minPiecesToComplete:
@@ -751,7 +864,7 @@ export function loadCustomLevels(): LevelDefinition[] {
           isCustom: true,
           customId: typeof lvl.customId === 'string' ? lvl.customId : `custom-${Date.now()}-${idx}`,
           level: typeof lvl.level === 'number' && lvl.level > 0 ? lvl.level : 100 + idx + 1,
-        };
+        });
       });
   } catch {
     return [];

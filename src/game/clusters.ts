@@ -1,5 +1,6 @@
 import {
   buildClusterContourPaths,
+  getNeighborKeys,
   getValidNeighborKeys,
   hexDistance,
   isValidRotationCenter,
@@ -78,9 +79,16 @@ function computeClusterBadgeAnchor(cellKeys: string[]): { x: number; y: number }
 export function detectClusters(
   board: HexBoardMap,
   inactiveCellSet?: ReadonlySet<string>,
-  detachedCellSet?: ReadonlySet<string>
+  detachedCellSet?: ReadonlySet<string>,
+  fairyKey?: string | null,
+  fairyWildcard = true
 ): ClusterInfo[] {
   const clusters: ClusterInfo[] = [];
+  const fairyTouchKeys = fairyKey
+    ? new Set<string>([fairyKey, ...getNeighborKeys(fairyKey)])
+    : null;
+  const touchesFairy = (cellKeys: readonly string[]): boolean =>
+    !fairyTouchKeys || cellKeys.some((k) => fairyTouchKeys.has(k));
 
   for (const resource of RESOURCES) {
     const visited = new Set<string>();
@@ -117,9 +125,17 @@ export function detectClusters(
       }
 
       if (ordinaryCount === 0) continue;
+      if (!touchesFairy(component)) continue;
 
-      if (component.length >= MIN_CLUSTER_SIZE) {
-        const size = component.length;
+      const enoughPieces = fairyTouchKeys
+        ? fairyWildcard
+          ? ordinaryCount >= MIN_CLUSTER_SIZE - 1
+          : component.length >= MIN_CLUSTER_SIZE
+        : component.length >= MIN_CLUSTER_SIZE;
+      if (enoughPieces) {
+        const size = fairyTouchKeys && fairyWildcard
+          ? Math.max(component.length, MIN_CLUSTER_SIZE)
+          : component.length;
         const sortedKeys = [...component].sort();
         const bonusCoins = getClusterBonusCoins(size, resource);
         const estMult = getMultiplier(size);
@@ -168,7 +184,7 @@ export function detectClusters(
         }
       }
     }
-    if (comp.length >= MIN_CLUSTER_SIZE) {
+    if (comp.length >= MIN_CLUSTER_SIZE && touchesFairy(comp)) {
       const size = comp.length;
       const sortedKeys = [...comp].sort();
       const bonusCoins = getClusterBonusCoins(size, 'crystal');

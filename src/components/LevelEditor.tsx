@@ -34,7 +34,7 @@ import {
   getSuggestedPieceRangeForLevel,
   normalizeResourceRanges,
 } from '../game/levelGenerator';
-import { ensureMinAllowedResources } from '../game/levels';
+import { ensureLevelHasFairy, ensureMinAllowedResources } from '../game/levels';
 import { enforceSingleSpecialObstacle, getActiveSpecialObstacle } from '../game/obstacles';
 import { downloadJsonFile, readJsonFile, sanitizeCustomLevel } from '../game/projectBackup';
 import { generateInitialBoard } from '../game/refill';
@@ -180,6 +180,9 @@ function makeDefaultDraft(): LevelDefinition {
       { resource: 'wood', target: 22 },
       { resource: 'crystal', target: 20 },
     ],
+    relicSpawns: [{ q: 1, r: -3 }],
+    sanctuaryCells: [{ q: -2, r: 3 }, { q: -1, r: 3 }],
+    relicTarget: 1,
     minPiecesToComplete: 34,
     maxPiecesToComplete: 52,
     resourceRanges: {
@@ -195,10 +198,7 @@ function makeDefaultDraft(): LevelDefinition {
     cursedCells: [],
     mirrorCells: [],
     magmaCells: [],
-    sanctuaryCells: [],
-    relicSpawns: [],
     starterSpecials: [],
-    relicTarget: 0,
     minCoins: 0,
   };
 }
@@ -422,7 +422,8 @@ export function LevelEditor({
           : Math.min(Math.max(1, source.relicTarget || cleanRelics.length), cleanRelics.length),
       minCoins: enforcedMinCoins,
     };
-    return enforceSingleSpecialObstacle(finalized, getActiveSpecialObstacle(finalized));
+    const withFairy = ensureLevelHasFairy(finalized);
+    return enforceSingleSpecialObstacle(withFairy, getActiveSpecialObstacle(withFairy));
   };
 
   const refreshBoardPreview = (lvl: LevelDefinition) => {

@@ -41,6 +41,8 @@ export interface PlanCollectionOptions {
   currentCollected?: Record<ResourceType, number>;
   inactiveCellSet?: ReadonlySet<string>;
   detachedCellSet?: ReadonlySet<string>;
+  fairyKey?: string | null;
+  fairyWildcard?: boolean;
 }
 
 /**
@@ -75,8 +77,10 @@ export function planCollection(
   };
   const inactiveCellSet = opts.inactiveCellSet;
   const detachedCellSet = opts.detachedCellSet;
+  const fairyKey = opts.fairyKey;
+  const fairyWildcard = opts.fairyWildcard ?? true;
 
-  const clusters = detectClusters(board, inactiveCellSet, detachedCellSet);
+  const clusters = detectClusters(board, inactiveCellSet, detachedCellSet, fairyKey, fairyWildcard);
   const collectedKeySet = new Set<string>();
   const activatedSpecialSet = new Set<string>();
   const destroyedWallKeySet = new Set<string>();
