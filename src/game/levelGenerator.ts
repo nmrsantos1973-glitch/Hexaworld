@@ -5,7 +5,7 @@ import {
   getDetachedBoardKeys,
   isValidRotationCenter,
 } from './hexGrid';
-import { ensureMinAllowedResources } from './levels';
+import { ensureLevelHasFairy, ensureMinAllowedResources } from './levels';
 import { getStoryChapter } from './story';
 import {
   AxialCoord,
@@ -270,8 +270,7 @@ export function generateProceduralLevel(
   const minR = sortedByRow[0]?.r ?? -2;
   const maxR = sortedByRow[sortedByRow.length - 1]?.r ?? 2;
 
-  const relicCount =
-    resolvedMode === 'collect' ? 0 : lvl >= 15 ? 3 : lvl >= 7 ? 2 : 1;
+  const relicCount = lvl >= 15 ? 3 : lvl >= 7 ? 2 : 1;
 
   if (relicCount > 0) {
     const topCandidates = shuffleArray(mainCoords.filter((c) => c.r <= minR + 1));
@@ -369,7 +368,7 @@ export function generateProceduralLevel(
   const baseMoves =
     resolvedMode === 'sanctuary'
       ? 18 + Math.round(lvl * 0.55) + relicCount * 2
-      : Math.round(14 + totalObjPieces * 0.18 + lvl * 0.25);
+      : Math.round(14 + totalObjPieces * 0.18 + lvl * 0.25) + relicCount * 2;
   const moves = clamp(baseMoves, 14, 38);
 
   const minCoins =
@@ -387,7 +386,7 @@ export function generateProceduralLevel(
   const titles = SHAPE_TITLE_MAP[boardShape];
   const title = `${titles[lvl % titles.length]} ${lvl}`;
 
-  return {
+  return ensureLevelHasFairy({
     level: lvl,
     customId: existingCustomId || `custom-${Date.now()}`,
     isCustom: true,
@@ -419,5 +418,5 @@ export function generateProceduralLevel(
     relicTarget: relicSpawns.length,
     minCoins,
     starterSpecials,
-  };
+  });
 }

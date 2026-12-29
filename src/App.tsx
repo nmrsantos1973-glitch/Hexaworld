@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Heart,
   Pause,
   RotateCcw,
   RotateCw,
@@ -46,12 +47,15 @@ import { applyCollectionPlan, planCollection } from './game/collection';
 import { FairyMood, pickFairyQuip } from './game/fairy';
 import {
   computeBoardBounds,
+  coordKey,
   getDetachedBoardKeys,
   getLevelBoardCoords,
   getLevelBoardKeySet,
   getNeighborKeys,
+  hexDistance,
   isValidRotationCenter,
   keyToPixel,
+  parseCoordKey,
 } from './game/hexGrid';
 import {
   InterludeProject,
@@ -148,6 +152,45 @@ const EMPTY_COLLECTED: Record<ResourceType, number> = {
   ember: 0,
 };
 
+const TUTORIAL_FAIRY_KEY = '0,-1';
+
+function pickDefaultFairyKey(lvl: LevelDefinition): string | null {
+  const coords = getLevelBoardCoords(lvl);
+  const keySet = getLevelBoardKeySet(lvl);
+  const detached = getDetachedBoardKeys(coords);
+  const validCenters = new Set(
+    coords
+      .map((c) => coordKey(c.q, c.r))
+      .filter((k) => !detached.has(k) && isValidRotationCenter(k, keySet))
+  );
+  const candidates = coords
+    .map((c) => coordKey(c.q, c.r))
+    .filter(
+      (k) =>
+        !detached.has(k) && getNeighborKeys(k).some((nk) => validCenters.has(nk))
+    );
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => {
+    const da = hexDistance(parseCoordKey(a), { q: 0, r: 0 });
+    const db = hexDistance(parseCoordKey(b), { q: 0, r: 0 });
+    if (da !== db) return da - db;
+    return a.localeCompare(b);
+  });
+  return candidates[0];
+}
+
+function pickDefaultPivotForFairy(
+  fairyKey: string | null,
+  keySet: ReadonlySet<string>,
+  detached: ReadonlySet<string>
+): string | null {
+  if (!fairyKey) return null;
+  const candidates = getNeighborKeys(fairyKey).filter(
+    (k) => keySet.has(k) && !detached.has(k) && isValidRotationCenter(k, keySet)
+  );
+  return candidates[0] ?? null;
+}
+
 export default function App() {
   const [progress, setProgress] = useState<SavedProgress>(() => loadProgress());
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
@@ -193,9 +236,15 @@ export default function App() {
   const [displayCoins, setDisplayCoins] = useState<number>(0);
   const [coinBump, setCoinBump] = useState<boolean>(false);
 
+  const [fairyKey, setFairyKey] = useState<string | null>(null);
   const [selectedPivot, setSelectedPivot] = useState<string | null>(null);
   const [hoveredCenter, setHoveredCenter] = useState<string | null>(null);
   const [rotationAnim, setRotationAnim] = useState<ActiveRotationAnim | null>(null);
+  const [pendingRotation, setPendingRotation] = useState<{
+    centerKey: string;
+    signedSteps: number;
+    fromAngle: number;
+  } | null>(null);
   const [fx, setFx] = useState<BoardFX>(EMPTY_FX);
   const [isCollecting, setIsCollecting] = useState<boolean>(false);
   const [flyingCoins, setFlyingCoins] = useState<FlyingCoin[]>([]);
@@ -331,20 +380,39 @@ export default function App() {
 
   // Derived real-time cluster detection & exact pivot/meter/null/detached-aware collection preview
   const clusters = useMemo(
-    () => detectClusters(board, inactiveCellSet, detachedCellSet),
-    [board, inactiveCellSet, detachedCellSet]
+    () => detectClusters(board, inactiveCellSet, detachedCellSet, fairyKey, tutorialMode === null),
+    [board, inactiveCellSet, detachedCellSet, fairyKey, tutorialMode]
   );
+  const distantClusterCount = useMemo(() => {
+    if (!fairyKey) return 0;
+    const nearIds = new Set(clusters.map((c) => c.id));
+    return detectClusters(board, inactiveCellSet, detachedCellSet).filter(
+      (c) => !nearIds.has(c.id)
+    ).length;
+  }, [board, inactiveCellSet, detachedCellSet, fairyKey, clusters]);
+  const previewBoard = useMemo(() => {
+    if (!pendingRotation) return board;
+    const useDoubleCharge = doubleRotateArmed && meters.doubleRotateCharges > 0;
+    const dir = pendingRotation.signedSteps > 0 ? 1 : -1;
+    const actualSteps = useDoubleCharge
+      ? pendingRotation.signedSteps + dir
+      : pendingRotation.signedSteps;
+    return rotateBySteps(board, pendingRotation.centerKey, actualSteps, boardKeySet)?.board ?? board;
+  }, [board, boardKeySet, doubleRotateArmed, meters.doubleRotateCharges, pendingRotation]);
+
   const previewPlan = useMemo(
     () =>
-      planCollection(board, {
+      planCollection(previewBoard, {
         selectedPivot,
         meters,
         objectives: level.objectives,
         currentCollected: collected,
         inactiveCellSet,
         detachedCellSet,
+        fairyKey,
+        fairyWildcard: tutorialMode === null,
       }),
-    [board, selectedPivot, meters, level.objectives, collected, inactiveCellSet, detachedCellSet]
+    [previewBoard, selectedPivot, meters, level.objectives, collected, inactiveCellSet, detachedCellSet, fairyKey, tutorialMode]
   );
   const readyCount = previewPlan.totalCollectedCount;
   const readyMultiplier = previewPlan.multiplier;
@@ -359,6 +427,17 @@ export default function App() {
         : false,
     [board, boardKeySet, detachedCellSet, selectedPivot]
   );
+  const selectedPivotIncludesFairy = useMemo(
+    () =>
+      selectedPivot !== null &&
+      fairyKey !== null &&
+      getNeighborKeys(selectedPivot).includes(fairyKey),
+    [selectedPivot, fairyKey]
+  );
+  const selectedPivotCanRotate =
+    selectedPivot !== null &&
+    selectedPivotIncludesFairy &&
+    !selectedRingBlocked;
   const tutorialDef =
     tutorialMode !== null && tutorialStep !== null
       ? (TUTORIAL_SCRIPTS[tutorialMode][tutorialStep] ?? null)
@@ -412,7 +491,7 @@ export default function App() {
     if (t.kind === 'relic') {
       return {
         tone: 'emerald' as const,
-        text: 'Fada Lumina — Roda e leva-a até ao Santuário verde!',
+          text: 'Peça da Fada — Roda e leva-a até ao Santuário verde!',
         ctaLabel: null,
       };
     }
@@ -535,8 +614,26 @@ export default function App() {
       };
     }
 
+    if (distantClusterCount > 0 && readyCount === 0) {
+      return {
+        tone: 'amber' as const,
+        text: 'Há um grupo longe da Fada: escolhe um pivô vizinho dela e roda para a levares até lá.',
+        ctaLabel: null,
+      };
+    }
+
     return null;
-  }, [board, boardKeySet, detachedCellSet, inactiveCellSet, previewPlan.combos, screen, selectedPivot]);
+  }, [
+    board,
+    boardKeySet,
+    detachedCellSet,
+    distantClusterCount,
+    inactiveCellSet,
+    previewPlan.combos,
+    readyCount,
+    screen,
+    selectedPivot,
+  ]);
 
   // Complete breakdown of resources, spawns, effects, and coin math for the Collect button
   const collectDetails = useMemo(() => {
@@ -626,7 +723,7 @@ export default function App() {
       tooltip:
         tooltipLines.length > 0
           ? tooltipLines.join(' · ')
-          : 'Form a cluster of 4+ matching tiles or select a Bomb/Magnet to collect.',
+          : 'Junta 3+ essências da mesma cor junto à Fada (ela é a 4.ª, de qualquer cor) ou usa uma Bomba/Íman para recolher.',
     };
   }, [previewPlan]);
 
@@ -678,25 +775,23 @@ export default function App() {
 
     if (current.interaction === 'button') {
       soundEngine.playPotionBubble();
-      setSelectedPivot(null);
       setHoveredCenter(null);
       setTutorialRotateProgress(0);
       if (current.nextBoardPreset) {
         setBoard(createTutorialBoardByPreset(current.nextBoardPreset));
+        setFairyKey(TUTORIAL_FAIRY_KEY);
+        setSelectedPivot(null);
       }
       setTutorialStep(tutorialStep + 1);
     }
   }, [completeTutorial, tutorialMode, tutorialStep]);
 
-  // Auto-advance any tap_pivot step once player clicks the exact guided pivot hex
   useEffect(() => {
-    if (!tutorialDef || tutorialDef.interaction !== 'tap_pivot' || tutorialStep === null) return;
-    const expectedPivot = tutorialDef.targetPivotKey ?? TUTORIAL_PIVOT_KEY;
-    if (selectedPivot === expectedPivot) {
-      setTutorialRotateProgress(0);
-      setTutorialStep(tutorialStep + 1);
+    if (!tutorialDef || tutorialDef.interaction === 'tap_pivot') return;
+    if (tutorialDef.targetPivotKey) {
+      setSelectedPivot(tutorialDef.targetPivotKey);
     }
-  }, [selectedPivot, tutorialDef, tutorialStep]);
+  }, [tutorialDef]);
 
   const launchLevelDef = useCallback(
     (lvl: LevelDefinition) => {
@@ -730,7 +825,19 @@ export default function App() {
       setDisplayCoins(0);
       setMeters(INITIAL_METERS);
       setDoubleRotateArmed(false);
-      setSelectedPivot(null);
+      const nextFairyKey = launchedTutorialMode
+        ? TUTORIAL_FAIRY_KEY
+        : pickDefaultFairyKey(lvl);
+      setFairyKey(nextFairyKey);
+      setSelectedPivot(
+        launchedTutorialMode
+          ? null
+          : pickDefaultPivotForFairy(
+              nextFairyKey,
+              getLevelBoardKeySet(lvl),
+              getDetachedBoardKeys(getLevelBoardCoords(lvl))
+            )
+      );
       setHoveredCenter(null);
       setRotationAnim(null);
       setIsCollecting(false);
@@ -739,14 +846,16 @@ export default function App() {
       setSummaryToast(null);
       setFairyCue(null);
       const levelObstacle = !launchedTutorialMode ? getActiveSpecialObstacle(lvl) : null;
-      if (levelObstacle) {
-        const meta = SPECIAL_OBSTACLE_META[levelObstacle];
+      if (!launchedTutorialMode) {
+        const fairyHint = 'Fada viajante: seleciona um pivô vizinho da Fada (grátis) e roda — ela gira com o anel e combina com qualquer cor (3 iguais ao lado = 4).';
         const nid = Date.now();
-        setDetachedNotice({
-          id: nid,
-          text: `${meta.label}: ${meta.ruleHint}`,
-        });
-        schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 4600);
+        if (levelObstacle) {
+          const meta = SPECIAL_OBSTACLE_META[levelObstacle];
+          setDetachedNotice({ id: nid, text: `${fairyHint} ${meta.label}: ${meta.ruleHint}` });
+        } else {
+          setDetachedNotice({ id: nid, text: fairyHint });
+        }
+        schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 5200);
       } else {
         setDetachedNotice(null);
       }
@@ -992,6 +1101,7 @@ export default function App() {
     setActiveEntryPanel(null);
     setRegionIntroId(null);
     setTutorialStep(null);
+    setFairyKey(null);
     setSelectedPivot(null);
     setHoveredCenter(null);
     setRotationAnim(null);
@@ -1103,6 +1213,7 @@ export default function App() {
     setDisplayCoins(0);
     setMeters(INITIAL_METERS);
     setDoubleRotateArmed(false);
+    setFairyKey(null);
     setSelectedPivot(null);
     setHoveredCenter(null);
     setRotationAnim(null);
@@ -1265,7 +1376,6 @@ export default function App() {
         busyRef.current = false;
 
         if (tutorialDef?.interaction === 'collect' && tutorialStep !== null) {
-          setSelectedPivot(null);
           setTutorialRotateProgress(0);
           setTutorialStep(tutorialStep + 1);
         }
@@ -1283,6 +1393,8 @@ export default function App() {
             currentCollected: nextCollected,
             inactiveCellSet,
             detachedCellSet,
+            fairyKey,
+            fairyWildcard: tutorialMode === null,
           });
           if (
             followUp.totalCollectedCount === 0 &&
@@ -1387,6 +1499,7 @@ export default function App() {
     },
     [
       detachedCellSet,
+      fairyKey,
       inactiveCellSet,
       isLevelWon,
       launchFlyingCoins,
@@ -1395,6 +1508,7 @@ export default function App() {
       sanctuaryCellSet,
       schedule,
       tutorialDef,
+      tutorialMode,
       tutorialStep,
     ]
   );
@@ -1409,6 +1523,10 @@ export default function App() {
         webExtra > 0 ? Math.max(1, Math.min(6, movesLeft - webExtra)) : Math.min(movesLeft, 6);
       const clampedMoves = Math.max(-maxSteps, Math.min(maxSteps, signedSteps));
       if (clampedMoves === 0 || busyRef.current || screen !== 'PLAYING') {
+        setRotationAnim(null);
+        return;
+      }
+      if (fairyKey && !getNeighborKeys(centerKey).includes(fairyKey)) {
         setRotationAnim(null);
         return;
       }
@@ -1434,6 +1552,10 @@ export default function App() {
       soundEngine.playRotate(actualSteps > 0);
 
       const ringKeys = result.ringKeys;
+      const movedFairy = fairyKey
+        ? result.moved.find((m) => m.fromKey === fairyKey)
+        : undefined;
+      const nextFairyKey = movedFairy?.toKey ?? fairyKey;
       const targetAngle = actualSteps * 60;
       const direction: RotationDirection = actualSteps > 0 ? 'cw' : 'ccw';
       const remainingMoves = Math.max(0, movesLeft - movesCost);
@@ -1479,6 +1601,7 @@ export default function App() {
         const finalMoves = Math.max(0, remainingMoves - obstacleTick.movesStolen);
 
         setBoard(finalBoard);
+        setFairyKey(nextFairyKey);
         setMovesLeft(finalMoves);
         setRotationAnim(null);
 
@@ -1536,6 +1659,7 @@ export default function App() {
       collected,
       detachedCellSet,
       doubleRotateArmed,
+      fairyKey,
       inactiveCellSet,
       meters,
       movesLeft,
@@ -1543,7 +1667,6 @@ export default function App() {
       resolveSanctuaryChain,
       sanctuaryCellSet,
       schedule,
-      screen,
       triggerFairyCue,
       tutorialDef,
       tutorialRotateProgress,
@@ -1557,6 +1680,7 @@ export default function App() {
       if (!selectedPivot || busyRef.current || movesLeft <= 0 || screen !== 'PLAYING') return;
       if (direction === 'cw' && !tutorialCanRotateCW) return;
       if (direction === 'ccw' && !tutorialCanRotateCCW) return;
+      if (!selectedPivotIncludesFairy) return;
       if (detachedCellSet.has(selectedPivot) || !isValidRotationCenter(selectedPivot, boardKeySet)) return;
       if (isRingBlocked(board, selectedPivot, boardKeySet)) return;
       const baseStep = direction === 'cw' ? 1 : -1;
@@ -1571,6 +1695,7 @@ export default function App() {
       movesLeft,
       screen,
       selectedPivot,
+      selectedPivotIncludesFairy,
       tutorialCanRotateCCW,
       tutorialCanRotateCW,
     ]
@@ -1591,7 +1716,9 @@ export default function App() {
       if (!svgPt) return;
 
       const selectedCanRotateRing =
+        tutorialDef?.interaction !== 'tap_pivot' &&
         selectedPivot !== null &&
+        selectedPivotIncludesFairy &&
         !detachedCellSet.has(selectedPivot) &&
         isValidRotationCenter(selectedPivot, boardKeySet);
       const isNeighborOfSelected =
@@ -1635,7 +1762,7 @@ export default function App() {
         lastTickStep: 0,
       };
     },
-    [board, boardKeySet, clientToSvgPoint, detachedCellSet, movesLeft, screen, selectedPivot]
+    [board, boardKeySet, clientToSvgPoint, detachedCellSet, movesLeft, screen, selectedPivot, selectedPivotIncludesFairy, tutorialDef]
   );
 
   // Pointer Move: unwrap angle continuously so dragging rotates tiles CW/CCW smoothly
@@ -1753,22 +1880,22 @@ export default function App() {
         return;
       }
 
-      // It was a clean tap/click — select or deselect pivot
+      // It was a clean tap/click — select a pivot next to the fairy (free), or a Bomb/Magnet
       const clicked = drag.clickedKey;
       if (tutorialDef?.interaction === 'tap_pivot') {
         const expectedPivot = tutorialDef.targetPivotKey ?? TUTORIAL_PIVOT_KEY;
         if (clicked === expectedPivot) {
           setSelectedPivot(expectedPivot);
+          setTutorialRotateProgress(0);
+          if (tutorialStep !== null) setTutorialStep(tutorialStep + 1);
         }
         return;
       }
       if (tutorialDef?.interaction === 'rotate_cw') {
-        // Keep the guided center locked during rotation lesson so player can't lose focus
         setSelectedPivot(tutorialDef.targetPivotKey ?? TUTORIAL_PIVOT_KEY);
         return;
       }
       if (detachedCellSet.has(clicked)) {
-        setSelectedPivot(null);
         const nid = Date.now();
         setDetachedNotice({
           id: nid,
@@ -1777,17 +1904,39 @@ export default function App() {
         schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 3200);
         return;
       }
+      if (tutorialMode !== null) return;
 
       const clickedTile = board.get(clicked);
-      const isSelectableEdgeSpecial =
+      const isSelectableSpecial =
         clickedTile?.kind === 'special' &&
         (clickedTile.special === 'bomb' || clickedTile.special === 'magnet');
+      const isPivotNeighborOfFairy =
+        fairyKey !== null && getNeighborKeys(fairyKey).includes(clicked);
+      const canSelectPivot =
+        isSelectableSpecial ||
+        (isPivotNeighborOfFairy && isValidRotationCenter(clicked, boardKeySet));
 
-      if (isValidRotationCenter(clicked, boardKeySet) || isSelectableEdgeSpecial) {
-        setDetachedNotice(null);
-        setSelectedPivot((prev) => (prev === clicked ? null : clicked));
-      } else {
-        setSelectedPivot(null);
+      if (!canSelectPivot) {
+        const nid = Date.now();
+        setDetachedNotice({
+          id: nid,
+          text: 'A rotação tem de incluir a Fada: escolhe uma casa vizinha dela (com anel completo) como pivô.',
+        });
+        schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 3000);
+        return;
+      }
+
+      setDetachedNotice(null);
+      setHoveredCenter(null);
+      setSelectedPivot(clicked);
+      soundEngine.playFairyGiggle();
+      if (!isSelectableSpecial) {
+        const nid = Date.now();
+        setDetachedNotice({
+          id: nid,
+          text: 'Pivô selecionado (grátis) — a Fada roda com o anel.',
+        });
+        schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 1400);
       }
     },
     [
@@ -1796,9 +1945,12 @@ export default function App() {
       commitRotationSteps,
       computeSnappedSteps,
       detachedCellSet,
+      fairyKey,
       movesLeft,
       schedule,
       tutorialDef,
+      tutorialMode,
+      tutorialStep,
       tutorialStepsRemaining,
     ]
   );
@@ -1827,6 +1979,8 @@ export default function App() {
       currentCollected: collected,
       inactiveCellSet,
       detachedCellSet,
+      fairyKey,
+      fairyWildcard: tutorialMode === null,
     });
     if (
       plan.totalCollectedCount === 0 &&
@@ -1839,11 +1993,6 @@ export default function App() {
     busyRef.current = true;
     setIsCollecting(true);
     setHoveredCenter(null);
-
-    // Clear pivot if the selected Bomb/Magnet/Rainbow itself was consumed
-    if (selectedPivot && plan.collectedKeys.includes(selectedPivot)) {
-      setSelectedPivot(null);
-    }
 
     // Audio cues based on specials, combos, meters & obstacles triggered
     soundEngine.playCollect(plan.multiplier);
@@ -1884,16 +2033,10 @@ export default function App() {
     }
     if (plan.totalCollectedCount >= 10 || plan.combos.length > 0) {
       schedule(() => soundEngine.playFairyGiggle(), 110);
-      triggerFairyCue('surprised', plan.totalCollectedCount);
-    } else if (plan.totalCollectedCount >= 4) {
-      schedule(() => soundEngine.playPotionBubble(), 95);
-      triggerFairyCue('happy', plan.totalCollectedCount);
     }
-
-    // Build particles & floating text FX
+    const stamp = Date.now();
     const particles: BoardFX['particles'] = [];
     const floatingTexts: BoardFX['floatingTexts'] = [];
-    const stamp = Date.now();
 
     for (const key of plan.collectedKeys) {
       const tile = board.get(key);
@@ -2217,6 +2360,7 @@ export default function App() {
     collected,
     coins,
     detachedCellSet,
+    fairyKey,
     inactiveCellSet,
     launchFlyingCoins,
     level,
@@ -2228,6 +2372,7 @@ export default function App() {
     screen,
     selectedPivot,
     triggerFairyCue,
+    tutorialMode,
   ]);
 
   // If the player just spent their last move and has NO collectible action left, transition to Game Over
@@ -2276,8 +2421,7 @@ export default function App() {
         return;
       if (e.key === 'Escape') {
         if (screen === 'PLAYING') {
-          if (selectedPivot && tutorialStep === null) setSelectedPivot(null);
-          else setScreen('PAUSED');
+          setScreen('PAUSED');
         } else if (screen === 'PAUSED') {
           setScreen('PLAYING');
         } else if (
@@ -2390,9 +2534,7 @@ export default function App() {
                       ? 'Tutorial 2'
                       : level.level === -3
                         ? 'Tutorial 3'
-                        : level.level === -2
-                          ? 'Especial'
-                          : `Lv ${level.level}`}
+                        : null}
               </span>
             </div>
             <span className="text-[10px] font-semibold text-slate-300/90 truncate leading-tight mt-0.5">
@@ -2490,7 +2632,8 @@ export default function App() {
             boardKeySet={boardKeySet}
             storyChapter={storyChapter}
             clusters={clusters}
-            selectedPivot={selectedPivot}
+            selectedPivot={tutorialDef?.interaction === 'tap_pivot' ? null : selectedPivot}
+            fairyKey={tutorialDef?.interaction === 'tap_pivot' ? null : fairyKey}
             hoveredCenter={tutorialStep !== null ? null : hoveredCenter}
             onHoverCenter={tutorialStep !== null ? () => {} : setHoveredCenter}
             onCellPointerDown={handleCellPointerDown}
@@ -2707,7 +2850,7 @@ export default function App() {
                     <button
                       disabled={meters.doubleRotateCharges <= 0 || isBoardLocked || movesLeft <= 0}
                       onClick={handleToggleDoubleRotate}
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold flex items-center gap-0.5 transition-all whitespace-nowrap cursor-pointer ${
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold flex items-center gap-0.5 transition-all whitespace-nowrap ${
                         doubleRotateArmed
                           ? 'bg-blue-400 text-[#051B24] shadow-[0_0_12px_rgba(59,130,246,0.65)]'
                           : meters.doubleRotateCharges > 0
@@ -2718,7 +2861,7 @@ export default function App() {
                     >
                       <Zap className="w-2.5 h-2.5 fill-current" />
                       <span>
-                        {doubleRotateArmed ? '2×!' : `2×(${meters.doubleRotateCharges})`}
+                        {doubleRotateArmed ? '2×' : `2×(${meters.doubleRotateCharges})`}
                       </span>
                     </button>
                   </div>
@@ -2843,16 +2986,14 @@ export default function App() {
             >
               <button
                 disabled={
-                  !selectedPivot ||
-                  selectedRingBlocked ||
+                  !selectedPivotCanRotate ||
                   isBoardLocked ||
                   movesLeft <= 0 ||
                   !tutorialCanRotateCCW
                 }
                 onClick={() => handleRotateButton('ccw')}
                 className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  selectedPivot &&
-                  !selectedRingBlocked &&
+                  selectedPivotCanRotate &&
                   !isBoardLocked &&
                   movesLeft > 0 &&
                   tutorialCanRotateCCW
@@ -2863,32 +3004,32 @@ export default function App() {
                 }`}
                 title={
                   !selectedPivot
-                    ? 'Select a pivot hex first'
-                    : selectedRingBlocked
-                      ? 'Ring blocked'
-                      : doubleRotateArmed
-                        ? 'Double-Rotate CCW (120° for 1 move)'
-                        : 'Rotate selected pivot counterclockwise (Q / ←)'
+                    ? 'Seleciona um pivô vizinho da Fada com anel completo'
+                    : !selectedPivotIncludesFairy
+                      ? 'A rotação tem de incluir a Fada — escolhe um pivô vizinho dela'
+                      : selectedRingBlocked
+                        ? 'Anel bloqueado'
+                        : doubleRotateArmed
+                          ? 'Dupla rotação CCW (120° por 1 jogada)'
+                          : 'Rodar o anel com a Fada no sentido antihorário (Q / ←)'
                 }
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{doubleRotateArmed ? '2×' : 'CCW'}</span>
-                {selectedPivot && !selectedRingBlocked && movesLeft > 0 && tutorialCanRotateCCW && (
+                {selectedPivotCanRotate && movesLeft > 0 && tutorialCanRotateCCW && (
                   <span className="text-[9px] font-extrabold opacity-80 tabular-nums">-1</span>
                 )}
               </button>
               <button
                 disabled={
-                  !selectedPivot ||
-                  selectedRingBlocked ||
+                  !selectedPivotCanRotate ||
                   isBoardLocked ||
                   movesLeft <= 0 ||
                   !tutorialCanRotateCW
                 }
                 onClick={() => handleRotateButton('cw')}
                 className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  selectedPivot &&
-                  !selectedRingBlocked &&
+                  selectedPivotCanRotate &&
                   !isBoardLocked &&
                   movesLeft > 0 &&
                   tutorialCanRotateCW
@@ -2899,17 +3040,19 @@ export default function App() {
                 }`}
                 title={
                   !selectedPivot
-                    ? 'Select a pivot hex first'
-                    : selectedRingBlocked
-                      ? 'Ring blocked'
-                      : doubleRotateArmed
-                        ? 'Double-Rotate CW (120° for 1 move)'
-                        : 'Rotate selected pivot clockwise (E / →)'
+                    ? 'Seleciona um pivô vizinho da Fada com anel completo'
+                    : !selectedPivotIncludesFairy
+                      ? 'A rotação tem de incluir a Fada — escolhe um pivô vizinho dela'
+                      : selectedRingBlocked
+                        ? 'Anel bloqueado'
+                        : doubleRotateArmed
+                          ? 'Dupla rotação CW (120° por 1 jogada)'
+                          : 'Rodar o anel com a Fada no sentido horário (E / →)'
                 }
               >
                 <RotateCw className="w-3.5 h-3.5" />
                 <span>{doubleRotateArmed ? '2×' : 'CW'}</span>
-                {selectedPivot && !selectedRingBlocked && movesLeft > 0 && tutorialCanRotateCW && (
+                {selectedPivotCanRotate && movesLeft > 0 && tutorialCanRotateCW && (
                   <span className="text-[9px] font-extrabold opacity-80 tabular-nums">-1</span>
                 )}
               </button>
@@ -3143,8 +3286,7 @@ export default function App() {
             onResume={() => setScreen('PLAYING')}
             onRestart={() => (level.isCustom ? startCustomLevel(level) : startLevel(level.level))}
             onOpenLevelSelect={() => {
-              clearAllTimers();
-              busyRef.current = false;
+              setActiveEntryPanel(null);
               setScreen('LEVEL_SELECT');
             }}
             onOpenRecipeBook={() => setRecipeBookOpen(true)}

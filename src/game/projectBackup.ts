@@ -6,7 +6,7 @@ import {
   LevelPanelsStore,
   validateImportedPanelConfig,
 } from './levelPanels';
-import { ensureMinAllowedResources } from './levels';
+import { ensureLevelHasFairy, ensureMinAllowedResources } from './levels';
 import { enforceSingleSpecialObstacle, getActiveSpecialObstacle } from './obstacles';
 import {
   DEFAULT_SANCTUARY_MIN_COINS,
@@ -155,9 +155,10 @@ export function sanitizeCustomLevel(raw: unknown, idx = 0): LevelDefinition | nu
         : `custom-${Date.now()}-${idx}`,
   };
 
+  const withFairy = ensureLevelHasFairy(sanitized);
   // Enforce max 1 special obstacle per level
-  const activeSpecial = getActiveSpecialObstacle(sanitized);
-  return enforceSingleSpecialObstacle(sanitized, activeSpecial);
+  const activeSpecial = getActiveSpecialObstacle(withFairy);
+  return enforceSingleSpecialObstacle(withFairy, activeSpecial);
 }
 
 export function createStudioBackup(params: {

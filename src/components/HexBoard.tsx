@@ -57,6 +57,7 @@ interface HexBoardProps {
   storyChapter?: StoryChapter;
   clusters: ClusterInfo[];
   selectedPivot: string | null;
+  fairyKey?: string | null;
   hoveredCenter: string | null;
   onHoverCenter: (key: string | null) => void;
   onCellPointerDown: (e: React.PointerEvent<SVGPolygonElement>, key: string) => void;
@@ -73,6 +74,7 @@ interface HexBoardProps {
   onBoundsChange?: (bounds: { minX: number; minY: number; width: number; height: number }) => void;
   tutorialGuide?: TutorialBoardGuide | null;
   pieceStyle?: PieceStyle;
+  onAcceptPendingRotation?: () => void;
 }
 
 export function HexBoard({
@@ -82,6 +84,7 @@ export function HexBoard({
   storyChapter,
   clusters,
   selectedPivot,
+  fairyKey = null,
   hoveredCenter,
   onHoverCenter,
   onCellPointerDown,
@@ -97,6 +100,7 @@ export function HexBoard({
   svgRef,
   tutorialGuide = null,
   pieceStyle = 'relief25d',
+  onAcceptPendingRotation,
 }: HexBoardProps) {
   const chapter = storyChapter ?? getStoryChapter('forest');
   const isRelief25D = pieceStyle === 'relief25d';
@@ -141,8 +145,9 @@ export function HexBoard({
 
   const selectedPivotCanRotate = useMemo(() => {
     if (!selectedPivot || disabled) return false;
+    if (fairyKey && !getNeighborKeys(selectedPivot).includes(fairyKey)) return false;
     return !detachedCellSet?.has(selectedPivot) && isValidRotationCenter(selectedPivot, boardKeySet);
-  }, [selectedPivot, disabled, detachedCellSet, boardKeySet]);
+  }, [selectedPivot, disabled, detachedCellSet, boardKeySet, fairyKey]);
 
   const selectedRingSet = useMemo(() => {
     if (!selectedPivot || disabled || !selectedPivotCanRotate) return new Set<string>();
@@ -165,6 +170,11 @@ export function HexBoard({
     if (!selectedPivot || disabled) return null;
     return keyToPixel(selectedPivot, HEX_SIZE);
   }, [selectedPivot, disabled]);
+
+  const fairyPx = useMemo(() => {
+    if (!fairyKey || !boardKeySet.has(fairyKey)) return null;
+    return keyToPixel(fairyKey, HEX_SIZE);
+  }, [fairyKey, boardKeySet]);
 
   const hoverCenterPx = useMemo(() => {
     if (!hoveredCenter || disabled || rotationAnim || hoveredCenter === selectedPivot) {
@@ -223,39 +233,40 @@ export function HexBoard({
         onPointerUp={onBoardPointerUp}
         onPointerCancel={onBoardPointerCancel}
         onMouseLeave={() => onHoverCenter(null)}
+        onDoubleClick={onAcceptPendingRotation}
         role="application"
         aria-label="HexaMatch puzzle board"
       >
         <defs>
           <linearGradient id="board-rim-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={chapter.rimTop} />
-            <stop offset="55%" stopColor={chapter.rimBottom} />
-            <stop offset="100%" stopColor="#1B120B" />
+            <stop offset="0%" stopColor="#F8F1DE" />
+            <stop offset="55%" stopColor="#CDBE9C" />
+            <stop offset="100%" stopColor="#98865F" />
           </linearGradient>
           <linearGradient id="board-inner-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1B303D" />
-            <stop offset="100%" stopColor="#0E1C25" />
+            <stop offset="0%" stopColor="#DDEBED" />
+            <stop offset="100%" stopColor="#AFC5C8" />
           </linearGradient>
           <linearGradient id="cell-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#264050" />
-            <stop offset="100%" stopColor="#162733" />
+            <stop offset="0%" stopColor="#EFF7F6" />
+            <stop offset="100%" stopColor="#BFD1D2" />
           </linearGradient>
           <linearGradient id="cell-25d-grad" x1="0.12" y1="0" x2="0.88" y2="1">
-            <stop offset="0%" stopColor="#355D74" />
-            <stop offset="52%" stopColor="#224154" />
-            <stop offset="100%" stopColor="#132836" />
+            <stop offset="0%" stopColor="#F7FBFA" />
+            <stop offset="52%" stopColor="#DDEAE8" />
+            <stop offset="100%" stopColor="#B3C7C6" />
           </linearGradient>
           <linearGradient id="cell-hover-ring-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#35586E" />
-            <stop offset="100%" stopColor="#1F3645" />
+            <stop offset="0%" stopColor="#FFF9DA" />
+            <stop offset="100%" stopColor="#E3DCA8" />
           </linearGradient>
           <linearGradient id="cell-selected-ring-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#43677E" />
-            <stop offset="100%" stopColor="#264152" />
+            <stop offset="0%" stopColor="#FFF3B8" />
+            <stop offset="100%" stopColor="#DCCB83" />
           </linearGradient>
           <linearGradient id="cell-center-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#586B63" />
-            <stop offset="100%" stopColor="#2F424A" />
+            <stop offset="0%" stopColor="#FFFBEA" />
+            <stop offset="100%" stopColor="#D8E6B4" />
           </linearGradient>
           <radialGradient id="sanctuary-portal-grad" cx="50%" cy="50%" r="58%">
             <stop offset="0%" stopColor="rgba(52, 211, 153, 0.04)" />
@@ -301,8 +312,8 @@ export function HexBoard({
                 key={`tray-plinth-deep-${i}`}
                 transform="translate(0, 16)"
                 d={d}
-                fill="#140C07"
-                stroke="#070402"
+                fill="#8A8066"
+                stroke="#625A46"
                 strokeWidth="4.2"
                 strokeLinejoin="round"
               />
@@ -312,8 +323,8 @@ export function HexBoard({
               key={`tray-skirt-${i}`}
               transform={isRelief25D ? 'translate(0, 10)' : 'translate(0, 11)'}
               d={d}
-              fill={isRelief25D ? '#291B12' : '#1E140D'}
-              stroke="#0C0805"
+              fill={isRelief25D ? '#BEB18F' : '#A89A78'}
+              stroke="#776B50"
               strokeWidth="4.2"
               strokeLinejoin="round"
             />
@@ -397,23 +408,9 @@ export function HexBoard({
             const isInactiveSocket = Boolean(inactiveCellSet?.has(key));
             const isSanctuarySocket = Boolean(sanctuaryCellSet?.has(key));
 
-            const socketTopFill = isSanctuarySocket
-              ? '#064E3B'
-              : isInactiveSocket
-                ? '#1E1830'
-                : isDetachedSocket
-                  ? '#0E3147'
-                  : isSelectedPivot
-                    ? 'url(#cell-center-grad)'
-                    : isSelectedRing
-                      ? 'url(#cell-selected-ring-grad)'
-                      : isHoveredCenter
-                        ? 'url(#cell-center-grad)'
-                        : isInHoverRing
-                          ? 'url(#cell-hover-ring-grad)'
-                          : isRelief25D
-                            ? 'url(#cell-25d-grad)'
-                            : 'url(#cell-grad)';
+            // The board cells share one uniform stone/ceramic color.
+            // Only boundaries and interaction outlines distinguish the hex grid.
+            const socketTopFill = '#DDE8E6';
 
             const socketStroke = isSelectedPivot
               ? '#FDE047'
@@ -430,40 +427,34 @@ export function HexBoard({
                         : isInHoverRing
                           ? 'rgba(251, 191, 36, 0.55)'
                           : pieceStyle === 'emblem'
-                            ? '#6BB0C9'
+                            ? '#87AAB3'
                             : isRelief25D
-                              ? '#76BDD6'
-                              : '#4C7E93';
+                              ? '#718F8C'
+                              : '#587D83';
 
             const socketStrokeWidth = isSelectedPivot
-              ? 3.2
+              ? 3.6
               : isSanctuarySocket
-                ? 3.0
+                ? 3.2
                 : isInactiveSocket || isDetachedSocket
-                  ? 2.5
+                  ? 2.8
                   : isSelectedRing
-                    ? 2.4
+                    ? 2.8
                     : isHoveredCenter
-                      ? 2.4
+                      ? 2.8
                       : isInHoverRing
-                        ? 1.9
+                        ? 2.4
                         : pieceStyle === 'emblem'
-                          ? 2.6
+                          ? 3.0
                           : isRelief25D
-                            ? 1.8
-                            : 2.2;
+                            ? 2.5
+                            : 2.6;
 
-            const wallPalette = isSanctuarySocket
-              ? { left: '#10B981', front: '#047857', right: '#022C22' }
-              : isInactiveSocket
-                ? { left: '#4C3B7A', front: '#2B204A', right: '#150F26' }
-                : isDetachedSocket
-                  ? { left: '#38BDF8', front: '#0369A1', right: '#082F49' }
-                  : isSelectedPivot
-                    ? { left: '#A16207', front: '#713F12', right: '#422006' }
-                    : isSelectedRing
-                      ? { left: '#4D7894', front: '#28475C', right: '#132430' }
-                      : { left: '#315E78', front: '#18374A', right: '#0A1C28' };
+            const wallPalette = {
+              left: '#C4D6D3',
+              front: '#9FB7B4',
+              right: '#758F8D',
+            };
 
             const socketLift = isRelief25D
               ? isSelectedPivot || isDetachedSocket
@@ -493,7 +484,7 @@ export function HexBoard({
                     frontWallFill={wallPalette.front}
                     rightWallFill={wallPalette.right}
                     stroke={socketStroke}
-                    strokeWidth={socketStrokeWidth}
+                    strokeWidth={Math.max(socketStrokeWidth, 2.6)}
                     strokeDasharray={
                       (isInactiveSocket || isDetachedSocket) && !isSelectedPivot ? '7 4' : undefined
                     }
@@ -517,7 +508,7 @@ export function HexBoard({
                       points={hexPolygonPoints(0, 0, HEX_SIZE - 2.8)}
                       fill={socketTopFill}
                       stroke={socketStroke}
-                      strokeWidth={socketStrokeWidth}
+                      strokeWidth={Math.max(socketStrokeWidth, 2.6)}
                       strokeDasharray={
                         (isInactiveSocket || isDetachedSocket) && !isSelectedPivot ? '7 4' : undefined
                       }
@@ -525,6 +516,16 @@ export function HexBoard({
                     />
                   </>
                 )}
+
+                {/* Explicit neutral hex-grid boundary — remains visible around every piece */}
+                <polygon
+                  points={hexPolygonPoints(0, socketLift, isRelief25D ? 39.2 : HEX_SIZE - 2.8)}
+                  fill="none"
+                  stroke="#637C79"
+                  strokeWidth="2.6"
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                />
 
                 {/* Detached Floating-Island Special-Only sigil */}
                 {isDetachedSocket && !isSanctuarySocket && !isInactiveSocket && (
@@ -1360,6 +1361,99 @@ export function HexBoard({
             );
           })}
         </g>
+
+        {/* Fairy token — rotates with the ring whenever she is included */}
+        {fairyPx && (() => {
+          const rotCenterPx = rotationAnim ? keyToPixel(rotationAnim.centerKey, HEX_SIZE) : null;
+          const ridesRing = Boolean(
+            rotationAnim && rotCenterPx && fairyKey && rotationAnim.ringKeys.includes(fairyKey)
+          );
+          const deg = ridesRing ? rotationAnim!.angle : 0;
+          const transitionStyle =
+            rotationAnim && !rotationAnim.isDragging && deg !== 0
+              ? 'transform 170ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : 'none';
+          return (
+            <g
+              pointerEvents="none"
+              style={{
+                transformBox: 'view-box',
+                transformOrigin: rotCenterPx
+                  ? `${rotCenterPx.x.toFixed(2)}px ${rotCenterPx.y.toFixed(2)}px`
+                  : '0px 0px',
+                transform: ridesRing ? `rotate(${deg.toFixed(2)}deg)` : undefined,
+                transition: transitionStyle,
+              }}
+            >
+              <g transform={`translate(${fairyPx.x.toFixed(2)}, ${fairyPx.y.toFixed(2)})`}>
+                <g
+                  style={{
+                    transformOrigin: '0px 0px',
+                    transform: ridesRing ? `rotate(${(-deg).toFixed(2)}deg)` : undefined,
+                    transition: transitionStyle,
+                  }}
+                >
+                  <g>
+                    <animateTransform
+                      attributeName="transform"
+                      type="translate"
+                      values="0 0; 0 -3; 0 0"
+                      dur="2.6s"
+                      repeatCount="indefinite"
+                    />
+                    <circle r="28" fill="rgba(253, 224, 71, 0.2)" className="animate-cluster-pulse" />
+                    <circle r="22" fill="none" stroke="#FDE047" strokeWidth="2.2" strokeDasharray="5 4" opacity="0.9" />
+                    <path
+                      d="M -5 -3 C -19 -20 -29 -10 -23 3 C -18 13 -8 8 -4 3 Z"
+                      fill="rgba(186, 230, 253, 0.8)"
+                      stroke="#E0F2FE"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M 5 -3 C 19 -20 29 -10 23 3 C 18 13 8 8 4 3 Z"
+                      fill="rgba(186, 230, 253, 0.8)"
+                      stroke="#E0F2FE"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M 0 -6 L 8 11 L -8 11 Z"
+                      fill="#FB7185"
+                      stroke="#7F1D1D"
+                      strokeWidth="1.4"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="0" cy="-9" r="6.2" fill="#FFE4C4" stroke="#7C2D12" strokeWidth="1.4" />
+                    <path
+                      d="M -6.4 -12.4 C -4 -19 4 -19 6.4 -12.4 C 3 -15.4 -3 -15.4 -6.4 -12.4 Z"
+                      fill="#FDE047"
+                      stroke="#B45309"
+                      strokeWidth="1.2"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="-2.2" cy="-8.8" r="0.9" fill="#3B1D12" />
+                    <circle cx="2.2" cy="-8.8" r="0.9" fill="#3B1D12" />
+                    <circle cx="0" cy="2" r="3.2" fill="#FEF08A" />
+                    <g transform="translate(0, 31)">
+                      <rect x="-23" y="-8" width="46" height="16" rx="8" fill="#3B0764" stroke="#FDE047" strokeWidth="1.8" />
+                      <text
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#FEF08A"
+                        fontSize="8.4"
+                        fontWeight="900"
+                        style={{ fontFamily: 'var(--font-display)', letterSpacing: '0.08em' }}
+                      >
+                        FADA
+                      </text>
+                    </g>
+                  </g>
+                </g>
+              </g>
+            </g>
+          );
+        })()}
 
         {/* Floating reward texts */}
         <g pointerEvents="none">
