@@ -1,9 +1,12 @@
 import {
   buildClusterContourPaths,
   getValidNeighborKeys,
+  hexDistance,
   isValidRotationCenter,
   keyToPixel,
+  parseCoordKey,
 } from './hexGrid';
+import { hasObstacleWrapper } from './obstacles';
 import {
   BASE_COIN_VALUE,
   ClusterInfo,
@@ -26,12 +29,15 @@ function matchesResourceOrWildcard(
   tile: Tile | undefined,
   resource: ResourceType,
   key?: string,
-  inactiveCellSet?: ReadonlySet<string>
+  inactiveCellSet?: ReadonlySet<string>,
+  detachedCellSet?: ReadonlySet<string>
 ): boolean {
   if (!tile) return false;
   if (key && inactiveCellSet?.has(key)) return false;
-  // Frozen tiles, Wall obstacles, Reinforced Stone, and Relics cannot join clusters
-  if (tile.frozen || tile.reinforced || tile.kind === 'obstacle' || tile.kind === 'relic') {
+  // Detached floating-island cells can ONLY be collected by Special Pieces, never ordinary clusters!
+  if (key && detachedCellSet?.has(key)) return false;
+  // Wrapped tiles (Ice, Armor, Vine, Web, Smoke, Cursed), Obstacles, and Relics cannot join clusters
+  if (hasObstacleWrapper(tile) || tile.kind === 'obstacle' || tile.kind === 'relic') {
     return false;
   }
   if (tile.kind === 'resource' && tile.resource === resource) return true;
@@ -71,7 +77,8 @@ function computeClusterBadgeAnchor(cellKeys: string[]): { x: number; y: number }
  */
 export function detectClusters(
   board: HexBoardMap,
-  inactiveCellSet?: ReadonlySet<string>
+  inactiveCellSet?: ReadonlySet<string>,
+  detachedCellSet?: ReadonlySet<string>
 ): ClusterInfo[] {
   const clusters: ClusterInfo[] = [];
 
@@ -80,7 +87,7 @@ export function detectClusters(
 
     for (const [startKey, startTile] of board.entries()) {
       if (visited.has(startKey)) continue;
-      if (!matchesResourceOrWildcard(startTile, resource, startKey, inactiveCellSet)) continue;
+      if (!matchesResourceOrWildcard(startTile, resource, startKey, inactiveCellSet, detachedCellSet)) continue;
 
       const queue: string[] = [startKey];
       const component: string[] = [];
@@ -102,7 +109,7 @@ export function detectClusters(
         for (const nKey of getValidNeighborKeys(currentKey)) {
           if (visited.has(nKey)) continue;
           const nTile = board.get(nKey);
-          if (matchesResourceOrWildcard(nTile, resource, nKey, inactiveCellSet)) {
+          if (matchesResourceOrWildcard(nTile, resource, nKey, inactiveCellSet, detachedCellSet)) {
             visited.add(nKey);
             queue.push(nKey);
           }
@@ -132,10 +139,15 @@ export function detectClusters(
     }
   }
 
-  // Handle pure clusters of 4+ active Rainbow Gems
+  // Handle pure clusters of 4+ active Rainbow Gems (non-detached only)
   const visitedRainbow = new Set<string>();
   for (const [startKey, startTile] of board.entries()) {
-    if (visitedRainbow.has(startKey) || inactiveCellSet?.has(startKey) || !isRainbow(startTile)) {
+    if (
+      visitedRainbow.has(startKey) ||
+      inactiveCellSet?.has(startKey) ||
+      detachedCellSet?.has(startKey) ||
+      !isRainbow(startTile)
+    ) {
       continue;
     }
     const queue = [startKey];
@@ -145,7 +157,12 @@ export function detectClusters(
       const k = queue.shift()!;
       comp.push(k);
       for (const nk of getValidNeighborKeys(k)) {
-        if (!visitedRainbow.has(nk) && !inactiveCellSet?.has(nk) && isRainbow(board.get(nk))) {
+        if (
+          !visitedRainbow.has(nk) &&
+          !inactiveCellSet?.has(nk) &&
+          !detachedCellSet?.has(nk) &&
+          isRainbow(board.get(nk))
+        ) {
           visitedRainbow.add(nk);
           queue.push(nk);
         }
@@ -191,18 +208,21 @@ export function getActiveSpecialKeys(
 /**
  * Returns live target previews for a Bomb special piece.
  * A Bomb removes ALL 6 adjacent non-Relic neighbors (breaks Reinforced Stone, thaws Ice,
- * and combos with adjacent active Specials). An inactive Bomb has no targets.
+ * and combos with adjacent active Specials) PLUS any detached floating-island cell
+ * across a 1-hex sky gap (hexDistance === 2). An inactive Bomb has no targets.
  */
 export function getBombTargets(
   board: HexBoardMap,
   bombKey: string,
-  inactiveCellSet?: ReadonlySet<string>
+  inactiveCellSet?: ReadonlySet<string>,
+  detachedCellSet?: ReadonlySet<string>
 ): {
   targetResource: ResourceType | undefined;
   matchingKeys: string[];
   wallKeys: string[];
   iceKeys: string[];
   comboSpecialKeys: string[];
+  detachedReachKeys: string[];
   silenced?: boolean;
 } {
   if (inactiveCellSet?.has(bombKey)) {
@@ -212,6 +232,7 @@ export function getBombTargets(
       wallKeys: [],
       iceKeys: [],
       comboSpecialKeys: [],
+      detachedReachKeys: [],
       silenced: true,
     };
   }
@@ -221,14 +242,20 @@ export function getBombTargets(
   const wallKeys: string[] = [];
   const iceKeys: string[] = [];
   const comboSpecialKeys: string[] = [];
+  const detachedReachKeys: string[] = [];
+  const seen = new Set<string>();
+
+  const isClearableWrapper = (t: Tile): boolean =>
+    Boolean(t.frozen || t.vined || t.webbed || t.smoked || (t.cursedTurns ?? 0) > 0);
 
   for (const nKey of getValidNeighborKeys(bombKey)) {
     const nTile = board.get(nKey);
     if (!nTile || nTile.kind === 'relic') continue;
+    seen.add(nKey);
 
-    if (nTile.kind === 'obstacle' && nTile.obstacle === 'wall') {
+    if (nTile.kind === 'obstacle') {
       wallKeys.push(nKey);
-    } else if (nTile.frozen) {
+    } else if (isClearableWrapper(nTile)) {
       iceKeys.push(nKey);
     } else if (nTile.kind === 'special' && !inactiveCellSet?.has(nKey)) {
       comboSpecialKeys.push(nKey);
@@ -237,7 +264,28 @@ export function getBombTargets(
     }
   }
 
-  return { targetResource, matchingKeys, wallKeys, iceKeys, comboSpecialKeys };
+  // Shockwave leaps across a 1-hex empty sky gap to reach detached floating-island pieces!
+  if (detachedCellSet && detachedCellSet.size > 0) {
+    const origin = parseCoordKey(bombKey);
+    for (const dKey of detachedCellSet) {
+      if (dKey === bombKey || seen.has(dKey)) continue;
+      if (hexDistance(origin, parseCoordKey(dKey)) !== 2) continue;
+      const dTile = board.get(dKey);
+      if (!dTile || dTile.kind === 'relic') continue;
+      seen.add(dKey);
+      detachedReachKeys.push(dKey);
+
+      if (dTile.kind === 'obstacle') {
+        wallKeys.push(dKey);
+      } else if (isClearableWrapper(dTile)) {
+        iceKeys.push(dKey);
+      } else {
+        matchingKeys.push(dKey);
+      }
+    }
+  }
+
+  return { targetResource, matchingKeys, wallKeys, iceKeys, comboSpecialKeys, detachedReachKeys };
 }
 
 /**
@@ -266,11 +314,14 @@ export function getMagnetTargets(
   const iceKeys: string[] = [];
   const comboSpecialKeys: string[] = [];
 
+  const isMagnetBlockedWrapper = (t: Tile): boolean =>
+    Boolean(t.frozen || t.vined || t.webbed || t.smoked || (t.cursedTurns ?? 0) > 0);
+
   for (const [cellKey, cellTile] of board.entries()) {
     if (inactiveCellSet?.has(cellKey)) continue;
     if (
       cellTile.kind === 'resource' &&
-      !cellTile.frozen &&
+      !isMagnetBlockedWrapper(cellTile) &&
       cellTile.resource === targetResource
     ) {
       matchingKeys.push(cellKey);
@@ -280,7 +331,7 @@ export function getMagnetTargets(
   for (const nKey of getValidNeighborKeys(magnetKey)) {
     const nTile = board.get(nKey);
     if (!nTile) continue;
-    if (nTile.frozen) {
+    if (isMagnetBlockedWrapper(nTile)) {
       iceKeys.push(nKey);
     } else if (
       !inactiveCellSet?.has(nKey) &&
@@ -307,7 +358,7 @@ export function chooseSpecialSpawnCell(
   const candidates = cluster.cellKeys.filter((k) => {
     if (reservedKeys.has(k)) return false;
     const t = board.get(k);
-    return !!t && t.kind === 'resource' && !t.frozen && !t.reinforced;
+    return !!t && t.kind === 'resource' && !hasObstacleWrapper(t);
   });
 
   if (candidates.length === 0) {

@@ -8,7 +8,68 @@ export type SpecialComboType =
   | 'magnet_rainbow'
   | 'magnet_bomb';
 
-export type ObstacleType = 'wall';
+export type ObstacleType = 'wall' | 'mirror' | 'magma';
+
+export type SpecialObstacleKind =
+  | 'vine'
+  | 'web'
+  | 'smoke'
+  | 'cursed'
+  | 'mirror'
+  | 'magma';
+
+export interface SpecialObstacleMeta {
+  kind: SpecialObstacleKind;
+  label: string;
+  shortLabel: string;
+  color: string;
+  ruleHint: string;
+}
+
+export const SPECIAL_OBSTACLE_META: Record<SpecialObstacleKind, SpecialObstacleMeta> = {
+  vine: {
+    kind: 'vine',
+    label: 'Raízes Espinhosas',
+    shortLabel: 'Raízes',
+    color: '#4ADE80',
+    ruleHint: 'Prende a peça e trava anéis à volta. Corta-se com uma recolha adjacente ou especial.',
+  },
+  web: {
+    kind: 'web',
+    label: 'Teia de Aranha',
+    shortLabel: 'Teia',
+    color: '#CBD5E1',
+    ruleHint: 'Rodar um anel com Teia custa +1 jogada extra. Limpa-se recolhendo ao lado.',
+  },
+  smoke: {
+    kind: 'smoke',
+    label: 'Bolha de Fumo',
+    shortLabel: 'Fumo',
+    color: '#A855F7',
+    ruleHint: 'Espalha-se a cada 2 rotações sem limpar fumo. Dispersa-se com recolha adjacente.',
+  },
+  cursed: {
+    kind: 'cursed',
+    label: 'Frasco Venenoso',
+    shortLabel: 'Veneno',
+    color: '#84CC16',
+    ruleHint: 'Conta regressiva a cada rotação! Limpa antes de chegar a 0 ou rouba 1 jogada e congela peças.',
+  },
+  mirror: {
+    kind: 'mirror',
+    label: 'Cristal Invertido',
+    shortLabel: 'Espelho',
+    color: '#C084FC',
+    ruleHint: 'Usar como pivô roda o anel no sentido contrário! Só parte com Bomba ou Super Combo.',
+  },
+  magma: {
+    kind: 'magma',
+    label: 'Pedra de Magma',
+    shortLabel: 'Magma',
+    color: '#F97316',
+    ruleHint: 'Obstáculo de 2 golpes: racha no 1.º e explode por +60 moedas no 2.º (ou 1 golpe com Bomba).',
+  },
+};
 
 export type RotationDirection = 'cw' | 'ccw';
 
@@ -25,7 +86,9 @@ export type GameScreen =
 
 export type GameMode = 'collect' | 'sanctuary' | 'hybrid';
 
-export type BoardShape = 'hexagon' | 'diamond' | 'ring' | 'hourglass' | 'temple' | 'custom';
+export type BoardShape = 'hexagon' | 'diamond' | 'ring' | 'hourglass' | 'temple' | 'islands' | 'custom';
+
+export type PieceStyle = 'puck' | 'emblem' | 'relief25d';
 
 export type StoryChapterId =
   | 'forest'
@@ -61,17 +124,27 @@ export interface Tile {
   special?: SpecialType;
   /** Resource targeted by a Magnet special piece. */
   targetResource?: ResourceType;
-  /** Obstacle subtype when kind === 'obstacle' (legacy, unused in current levels). */
+  /** Obstacle subtype when kind === 'obstacle'. */
   obstacle?: ObstacleType;
+  /** Remaining hits for 2-hit Magma Stone obstacles (2 -> 1 -> shattered). */
+  magmaHp?: number;
   /** Frozen resource tiles can rotate freely, but must be thawed before joining clusters. */
   frozen?: boolean;
   /** Reinforced stone takes 2 adjacent hits or 1 special-piece effect to remove. */
   reinforced?: boolean;
-  /** True right after reinforcement cracks so a crisp shake/pop plays. */
+  /** Spiny Vines anchor a resource tile (blocks rings & gravity) until cut by an adjacent match. */
+  vined?: boolean;
+  /** Spider Web allows rotation but adds +1 move cost to any ring containing this tile. */
+  webbed?: boolean;
+  /** Unstable Smoke Bubble blocks clusters and spreads every 2 idle rotations if not cleared. */
+  smoked?: boolean;
+  /** Cursed Poison Vial countdown (> 0); bursts when reaching 0 if not neutralized in time. */
+  cursedTurns?: number;
+  /** True right after reinforcement/magma cracks so a crisp shake/pop plays. */
   justCracked?: boolean;
   /** True right after being spawned so pop-in animation plays. */
   isNew?: boolean;
-  /** True right after ice is shattered so a crisp unlock pulse plays. */
+  /** True right after ice/vine/web/smoke/curse is cleared so a crisp unlock pulse plays. */
   justThawed?: boolean;
 }
 
@@ -120,6 +193,7 @@ export interface RewardBreakdown {
   wallBonusCoins: number;
   thawBonusCoins: number;
   crackBonusCoins: number;
+  obstacleBonusCoins: number;
   multiObjectiveBonusCoins: number;
   totalSpecialBonus: number;
   totalCoins: number;
@@ -156,6 +230,20 @@ export interface CollectionPlan {
   unlockedIceKeys: string[];
   /** Reinforced stone keys cracked down to ordinary stone (they remain on board!). */
   crackedStoneKeys: string[];
+  /** Spiny Vine keys cut free this collection — tiles stay on board unlocked! */
+  cutVineKeys: string[];
+  /** Spider Web keys cleaned this collection — tiles stay on board unlocked! */
+  clearedWebKeys: string[];
+  /** Unstable Smoke Bubble keys dispersed this collection — tiles stay on board unlocked! */
+  clearedSmokeKeys: string[];
+  /** Cursed Poison Vial keys neutralized this collection — tiles stay on board unlocked! */
+  neutralizedCursedKeys: string[];
+  /** Magma Stone keys cracked from 2 HP -> 1 HP (remain on board!). */
+  crackedMagmaKeys: string[];
+  /** Magma Stone keys shattered completely (+60 coins each!). */
+  shatteredMagmaKeys: string[];
+  /** Inverted Mirror Crystal keys shattered by a Bomb or Super Combo. */
+  shatteredMirrorKeys: string[];
   /** Updated meters after this collection resolves. */
   nextMeters: MeterState;
   crystalMeterTriggered: boolean;
@@ -177,6 +265,13 @@ export interface LevelObjective {
   target: number;
 }
 
+export interface ResourceBoardRange {
+  /** Minimum percentage (0..100) of board resource slots that should contain this resource. */
+  minPct: number;
+  /** Maximum percentage (0..100) of board resource slots allowed to contain this resource. */
+  maxPct: number;
+}
+
 export interface LevelDefinition {
   level: number;
   title: string;
@@ -185,6 +280,8 @@ export interface LevelDefinition {
   mode?: GameMode;
   /** Board silhouette preset (defaults to 'hexagon'). */
   boardShape?: BoardShape;
+  /** Visual piece style: 'emblem' (artwork only on delineated cells) or 'puck' (hex block + artwork). Defaults to 'emblem'. */
+  pieceStyle?: PieceStyle;
   /** Explicit active cells when boardShape === 'custom'. */
   boardCells?: AxialCoord[];
   /** Story backdrop chapter shown behind the board. */
@@ -198,6 +295,12 @@ export interface LevelDefinition {
   /** Which resource types spawn on this level (progressive unlock!). */
   allowedResources: ResourceType[];
   objectives: LevelObjective[];
+  /** Optional minimum total pieces required across objectives to complete the puzzle. */
+  minPiecesToComplete?: number;
+  /** Optional maximum total pieces required across objectives to complete the puzzle. */
+  maxPiecesToComplete?: number;
+  /** Optional per-resource min/max percentage constraints on the board (enforced on spawn & refill). */
+  resourceRanges?: Partial<Record<ResourceType, ResourceBoardRange>>;
   /** Optional relative weights for resource spawning so objectives feel balanced. */
   weights?: Partial<Record<ResourceType, number>>;
   /** Optional fixed Wall obstacle coordinates (legacy — removed from active levels). */
@@ -206,6 +309,18 @@ export interface LevelDefinition {
   frozenCells?: AxialCoord[];
   /** Optional starting Reinforced Stone coordinates (2 hits or 1 special). */
   reinforcedCells?: AxialCoord[];
+  /** Optional Spiny Vine coordinates (anchors tile & blocks rings until adjacent match). */
+  vineCells?: AxialCoord[];
+  /** Optional Spider Web coordinates (rotatable, +1 extra move when rotating its ring). */
+  webCells?: AxialCoord[];
+  /** Optional Unstable Smoke Bubble coordinates (spreads every 2 rotations if ignored). */
+  smokeCells?: AxialCoord[];
+  /** Optional Cursed Poison Vial coordinates with countdown turns (default 6). */
+  cursedCells?: Array<{ q: number; r: number; turns?: number }>;
+  /** Optional Inverted Mirror Crystal coordinates (pivots spin in reverse!). */
+  mirrorCells?: AxialCoord[];
+  /** Optional 2-hit Magma Stone coordinates (cracks on hit 1, shatters on hit 2). */
+  magmaCells?: AxialCoord[];
   /** Optional board floor sockets that deactivate/silence the piece sitting on them. */
   inactiveCells?: AxialCoord[];
   /** Optional Sanctuary destination floor sockets where Relics must be delivered. */
@@ -231,6 +346,8 @@ export interface SavedProgress {
   doubleRotateBoosts: number;
   seenRegions: StoryChapterId[];
   tutorialCompleted: boolean;
+  specialsTutorialCompleted?: boolean;
+  obstaclesTutorialCompleted?: boolean;
 }
 
 export const MAX_LIVES = 5;

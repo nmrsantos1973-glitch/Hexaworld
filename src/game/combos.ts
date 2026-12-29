@@ -33,7 +33,9 @@ export function findMostAbundantResource(
   const counts = new Map<ResourceType, number>();
   for (const [key, tile] of board.entries()) {
     if (inactiveCellSet?.has(key)) continue;
-    if (tile.kind === 'resource' && !tile.frozen && tile.resource) {
+    const blocked =
+      tile.frozen || tile.vined || tile.webbed || tile.smoked || (tile.cursedTurns ?? 0) > 0;
+    if (tile.kind === 'resource' && !blocked && tile.resource) {
       counts.set(tile.resource, (counts.get(tile.resource) ?? 0) + 1);
     }
   }
@@ -107,8 +109,8 @@ export function buildSpecialComboEvent(
     const affectedKeys = areaKeys.filter((k) => {
       const t = board.get(k);
       if (!t || t.kind === 'relic') return false;
-      if (t.kind === 'obstacle' && t.obstacle === 'wall') return true;
-      if (t.frozen) return true;
+      if (t.kind === 'obstacle') return true;
+      if (t.frozen || t.vined || t.webbed || t.smoked || (t.cursedTurns ?? 0) > 0) return true;
       return t.kind === 'resource' && !inactiveCellSet?.has(k) && t.resource === targetResource;
     });
     return {
@@ -132,7 +134,9 @@ export function buildSpecialComboEvent(
     const affectedKeys: string[] = [];
     for (const [k, t] of board.entries()) {
       if (inactiveCellSet?.has(k)) continue;
-      if (t.kind === 'resource' && !t.frozen && t.resource === targetResource) {
+      const blocked =
+        t.frozen || t.vined || t.webbed || t.smoked || (t.cursedTurns ?? 0) > 0;
+      if (t.kind === 'resource' && !blocked && t.resource === targetResource) {
         affectedKeys.push(k);
       }
     }
@@ -156,7 +160,9 @@ export function buildSpecialComboEvent(
   );
   for (const [k, t] of board.entries()) {
     if (inactiveCellSet?.has(k)) continue;
-    if (t.kind === 'resource' && !t.frozen && t.resource === targetResource) {
+    const blocked =
+      t.frozen || t.vined || t.webbed || t.smoked || (t.cursedTurns ?? 0) > 0;
+    if (t.kind === 'resource' && !blocked && t.resource === targetResource) {
       set.add(k);
     }
   }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { FairyMood } from '../game/fairy';
-import { FAIRY_NAME, FAIRY_PORTRAIT_SRC, RegionAtmosphereKind } from '../game/story';
+import { FAIRY_NAME, LUMINA_POSES, RegionAtmosphereKind } from '../game/story';
 
 interface FairyAvatarProps {
   mood?: FairyMood;
@@ -44,8 +44,20 @@ const MOOD_BADGE: Partial<Record<FairyMood, { glyph: string; bg: string; color: 
   oops: { glyph: '!', bg: 'bg-rose-500', color: 'text-white' },
 };
 
+// Exact face crop framing for Lumina's 16:9 transparent RGBA cutouts inside a 1:1 circular avatar
+const MOOD_POSE_FRAME: Record<FairyMood, { src: string; left: string; top: string }> = {
+  idle: { src: LUMINA_POSES.happy, left: '-282%', top: '-42%' },
+  happy: { src: LUMINA_POSES.happy, left: '-282%', top: '-42%' },
+  celebrate: { src: LUMINA_POSES.happy, left: '-282%', top: '-42%' },
+  surprised: { src: LUMINA_POSES.clumsy, left: '-289%', top: '-56%' },
+  worried: { src: LUMINA_POSES.clumsy, left: '-289%', top: '-56%' },
+  frustrated: { src: LUMINA_POSES.sad, left: '-292%', top: '-90%' },
+  oops: { src: LUMINA_POSES.crying, left: '-286%', top: '-60%' },
+};
+
 export function FairyAvatar({ mood = 'idle', size = 'md', className = '' }: FairyAvatarProps) {
   const badge = MOOD_BADGE[mood];
+  const pose = MOOD_POSE_FRAME[mood];
   const badgeSize =
     size === 'xl'
       ? 'w-8 h-8 text-sm -top-1 -right-1'
@@ -56,16 +68,20 @@ export function FairyAvatar({ mood = 'idle', size = 'md', className = '' }: Fair
   return (
     <div className={`relative inline-flex shrink-0 ${MOOD_ANIM[mood]} ${className}`}>
       <div
-        className={`relative rounded-full overflow-hidden bg-[#18283A] ${SIZE_MAP[size]} ${MOOD_RING[mood]}`}
+        className={`relative rounded-full overflow-hidden ${SIZE_MAP[size]} ${MOOD_RING[mood]}`}
+        style={{
+          background:
+            'radial-gradient(circle at 50% 35%, #5B2E7A 0%, #2C1844 62%, #140D22 100%)',
+        }}
       >
         <img
-          src={FAIRY_PORTRAIT_SRC}
+          src={pose.src}
           alt={FAIRY_NAME}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-top scale-105"
+          className="pointer-events-none absolute max-w-none h-[360%] w-auto select-none"
+          style={{ left: pose.left, top: pose.top }}
         />
         {mood === 'oops' && (
-          <div className="pointer-events-none absolute inset-0 bg-fuchsia-500/25 mix-blend-screen" />
+          <div className="pointer-events-none absolute inset-0 bg-fuchsia-500/22 mix-blend-screen" />
         )}
         {mood === 'celebrate' && (
           <div className="pointer-events-none absolute inset-0 bg-amber-300/18 mix-blend-screen" />

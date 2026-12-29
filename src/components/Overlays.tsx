@@ -28,47 +28,79 @@ import {
 interface TitleOverlayProps {
   currentChapter: import('../game/story').StoryChapter;
   noLivesNotice?: boolean;
+  isTutorialMenu?: boolean;
+  isPreviewingTutorial?: boolean;
+  onExitPreview?: () => void;
 }
 
-export function TitleOverlay({ currentChapter, noLivesNotice = false }: TitleOverlayProps) {
+export function TitleOverlay({
+  currentChapter,
+  noLivesNotice = false,
+  isTutorialMenu = false,
+  isPreviewingTutorial = false,
+  onExitPreview,
+}: TitleOverlayProps) {
   return (
-    <div className="flex-1 min-h-0 flex flex-col justify-between items-center px-5 pt-7 pb-6 text-center">
-      {/* Brand Header sitting openly over the living sector landscape */}
+    <div className="flex-1 min-h-0 flex flex-col justify-between items-center px-4 pt-5 pb-4 text-center">
+      {/* Brand Header sitting openly over the living scene */}
       <div className="shrink-0">
-        <div className="inline-flex items-center justify-center gap-2.5 drop-shadow-[0_6px_18px_rgba(0,0,0,0.68)]">
-          <CoinIcon size={38} />
+        <div className="inline-flex items-center justify-center gap-2.5 drop-shadow-[0_6px_18px_rgba(0,0,0,0.72)]">
+          <CoinIcon size={36} />
           <h1 className="font-display text-5xl font-bold tracking-tight text-[#FFF8E7]">
             {GAME_TITLE}
           </h1>
         </div>
-        <p className="font-display text-base font-bold tracking-wide text-[#FFE29A] drop-shadow-[0_3px_10px_rgba(0,0,0,0.85)] mt-0.5">
+        <p className="font-display text-base font-bold tracking-wide text-[#FFE29A] drop-shadow-[0_3px_10px_rgba(0,0,0,0.88)] mt-0.5">
           {GAME_SUBTITLE}
         </p>
         <p
-          className="text-[11px] font-extrabold uppercase tracking-wider drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] mt-1.5"
-          style={{ color: currentChapter.accentColor }}
+          className="text-[11px] font-extrabold uppercase tracking-wider drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)] mt-1.5"
+          style={{ color: isTutorialMenu ? '#FDE68A' : currentChapter.accentColor }}
         >
-          Região {currentChapter.chapterNumber} · {currentChapter.title}
+          {isTutorialMenu
+            ? 'Casa da Fada'
+            : `Região ${currentChapter.chapterNumber} · ${currentChapter.title}`}
         </p>
+        {isPreviewingTutorial && onExitPreview && (
+          <button
+            onClick={onExitPreview}
+            className="mt-2 px-3 py-1 rounded-xl bg-[#1A1324]/82 hover:bg-[#2A1F3A] border border-amber-300/45 text-[10px] font-extrabold uppercase tracking-wider text-amber-200 shadow-md cursor-pointer"
+          >
+            Voltar à Região {currentChapter.chapterNumber}
+          </button>
+        )}
       </div>
 
-      {/* Expressive Fairy Godmother Medallion */}
-      <div className="my-auto flex flex-col items-center gap-2">
-        <FairyAvatar mood="idle" size="xl" />
-        <div className="max-w-[244px] rounded-2xl bg-[#1A1324]/82 backdrop-blur-md border border-[#E6B86A]/55 px-3.5 py-2 shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
-          <p className="text-[11px] font-bold text-[#FFF4DE] leading-snug">
-            “Olá! Sou a <span className="text-amber-300">{FAIRY_NAME}</span> — ajuda-me em <span style={{ color: currentChapter.accentColor }}>{currentChapter.title}</span>!”
-          </p>
-        </div>
-      </div>
-
-      {/* Transient gentle notice only when attempting to play with 0 lives */}
-      {noLivesNotice ? (
-        <div className="mx-auto mb-1 px-4 py-2 rounded-2xl bg-[#1A0D12]/90 border border-rose-400/60 text-xs font-bold text-rose-100 shadow-lg">
-          Sem vidas! Visita a Loja ou aguarda regeneração.
-        </div>
+      {/* When showing Casa da Fada, leave the scene completely unobstructed; tutorial starts only when the player hits Play */}
+      {isTutorialMenu ? (
+        noLivesNotice ? (
+          <div className="mx-auto mb-1 px-4 py-2 rounded-2xl bg-[#1A0D12]/90 border border-rose-400/60 text-xs font-bold text-rose-100 shadow-lg">
+            Sem vidas! Visita a Loja ou aguarda regeneração.
+          </div>
+        ) : (
+          <div className="h-2" />
+        )
       ) : (
-        <div className="h-2" />
+        <>
+          {/* Expressive Fairy Godmother Medallion */}
+          <div className="my-auto flex flex-col items-center gap-2">
+            <FairyAvatar mood="idle" size="xl" />
+            <div className="max-w-[244px] rounded-2xl bg-[#1A1324]/82 backdrop-blur-md border border-[#E6B86A]/55 px-3.5 py-2 shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+              <p className="text-[11px] font-bold text-[#FFF4DE] leading-snug">
+                “Olá! Sou a <span className="text-amber-300">{FAIRY_NAME}</span> — ajuda-me em <span style={{ color: currentChapter.accentColor }}>{currentChapter.title}</span>!”
+              </p>
+            </div>
+          </div>
+
+          {/* Transient gentle notice only when attempting to play with 0 lives */}
+          {noLivesNotice ? (
+            <div className="mx-auto mb-1 px-4 py-2 rounded-2xl bg-[#1A0D12]/90 border border-rose-400/60 text-xs font-bold text-rose-100 shadow-lg">
+              Sem vidas! Visita a Loja ou aguarda regeneração.
+            </div>
+          ) : (
+            <div className="h-2" />
+          )}
+        </>
       )}
     </div>
   );
@@ -111,10 +143,38 @@ export function PauseOverlay({
             <FairyAvatar mood="idle" size="sm" />
             <div className="min-w-0">
               <h2 className="font-display text-xl font-bold text-[#FFF7E6] leading-tight">
-                {level.isCustom ? level.title : `Nível ${level.level}: ${level.title}`}
+                {level.isCustom
+                  ? level.title
+                  : level.level === 0
+                    ? 'Tutorial 1 · Casa da Fada'
+                    : level.level === -1
+                      ? 'Tutorial 2 · Peças Especiais'
+                      : level.level === -3
+                        ? 'Tutorial 3 · Gelo, Armadura & Peças'
+                        : level.level === -2
+                          ? 'Ilhas Flutuantes'
+                          : `Nível ${level.level}: ${level.title}`}
               </h2>
-              <p className="text-[11px] font-semibold mt-0.5 truncate" style={{ color: chapter.accentColor }}>
-                {level.isCustom ? chapter.title : `Região ${sector.number} · ${chapter.title}`}
+              <p
+                className="text-[11px] font-semibold mt-0.5 truncate"
+                style={{
+                  color:
+                    !level.isCustom && level.level === 0
+                      ? '#F5D0FE'
+                      : !level.isCustom && level.level === -3
+                        ? '#6EE7B7'
+                        : !level.isCustom && (level.level === -1 || level.level === -2)
+                          ? '#67E8F9'
+                          : chapter.accentColor,
+                }}
+              >
+                {level.isCustom
+                  ? chapter.title
+                  : level.level === 0 || level.level === -1 || level.level === -3
+                    ? 'Oficina da Fada Melvina'
+                    : level.level === -2
+                      ? 'Peças Desacopladas · Só Especiais'
+                      : `Região ${sector.number} · ${chapter.title}`}
               </p>
             </div>
           </div>
@@ -256,6 +316,8 @@ interface EndOverlayProps {
   onRetry: () => void;
   onOpenLevelSelect: () => void;
   onBackToEditor?: () => void;
+  onPlaySpecialsTutorial?: () => void;
+  onPlayObstaclesTutorial?: () => void;
   onGoMenu: () => void;
 }
 
@@ -273,6 +335,8 @@ export function EndOverlay({
   onRetry,
   onOpenLevelSelect,
   onBackToEditor,
+  onPlaySpecialsTutorial,
+  onPlayObstaclesTutorial,
   onGoMenu,
 }: EndOverlayProps) {
   const recipe = getRecipeForLevel(level.level);
@@ -309,7 +373,19 @@ export function EndOverlay({
 
         <h2 className="relative z-10 font-display text-2xl font-bold text-[#FFF8E7] flex items-center justify-center gap-1.5">
           {won ? <Trophy className="w-5 h-5 text-amber-300" /> : null}
-          <span>{won ? 'Poção Pronta!' : 'Ups! Fumo Colorido!'}</span>
+          <span>
+            {won
+              ? !level.isCustom && level.level === 0
+                ? 'Tutorial 1 Concluído!'
+                : !level.isCustom && level.level === -1
+                  ? 'Tutorial Especial Concluído!'
+                  : !level.isCustom && level.level === -3
+                    ? 'Tutorial 3 Concluído!'
+                    : !level.isCustom && level.level === -2
+                      ? 'Ilhas Dominadas!'
+                      : 'Poção Pronta!'
+              : 'Ups! Fumo Colorido!'}
+          </span>
         </h2>
         <p className="relative z-10 text-[11px] font-bold text-amber-300 mt-0.5">
           {level.isCustom ? level.title : recipe.name}
@@ -395,12 +471,36 @@ export function EndOverlay({
         </div>
 
         <div className="relative z-10 flex flex-col gap-2">
+          {won && !level.isCustom && level.level === 0 && onPlaySpecialsTutorial ? (
+            <button
+              onClick={onPlaySpecialsTutorial}
+              className="w-full py-2.5 px-5 rounded-2xl font-display text-sm font-bold text-[#041824] bg-gradient-to-b from-cyan-300 to-sky-400 hover:brightness-105 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <MiniSpecialIcon special="bomb" size={16} />
+              <span>Tutorial 2: Peças Especiais</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : null}
+          {won && !level.isCustom && level.level === -1 && onPlayObstaclesTutorial ? (
+            <button
+              onClick={onPlayObstaclesTutorial}
+              className="w-full py-2.5 px-5 rounded-2xl font-display text-sm font-bold text-[#041E18] bg-gradient-to-b from-emerald-300 to-teal-400 hover:brightness-105 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <IceIcon size={16} />
+              <span>Tutorial 3: Gelo, Armadura & Peças</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : null}
           {won && hasNextLevel && !level.isCustom ? (
             <button
               onClick={onNextLevel}
               className="w-full py-3 px-5 rounded-2xl font-display text-base font-bold text-[#1A1204] bg-gradient-to-b from-amber-300 to-amber-500 hover:brightness-105 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Próximo Nível</span>
+              <span>
+                {!level.isCustom && level.level <= 0
+                  ? 'Ir para Nível 1'
+                  : 'Próximo Nível'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : null}

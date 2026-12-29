@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { FAIRY_PORTRAIT_SRC } from '../game/story';
-import { RESOURCE_META, ResourceType, Tile } from '../game/types';
+import { PieceStyle, RESOURCE_META, ResourceType, Tile } from '../game/types';
 
 /**
  * Hand-crafted cartoon vector illustrations for fairy potion ingredients, specials, and UI icons.
@@ -398,16 +398,16 @@ export function WallGlyph() {
   return (
     <g>
       <ellipse cx="0" cy="20" rx="21" ry="5.5" fill="#060B0F" opacity="0.6" />
-      {/* Solid fortress stone hexagon block */}
+      {/* Solid fortress stone hexagon block (flat-top) */}
       <polygon
-        points="0,-24 22,-11 22,13 0,24 -22,13 -22,-11"
+        points="24,0 12,22 -12,22 -24,0 -12,-22 12,-22"
         fill="#475569"
         stroke="#0F172A"
         strokeWidth="2.4"
         strokeLinejoin="round"
       />
       {/* Top sunlit stone bevel */}
-      <polygon points="0,-24 22,-11 14,-4 -14,-4 -22,-11" fill="#94A3B8" opacity="0.75" />
+      <polygon points="-12,-22 12,-22 22,-4 -22,-4" fill="#94A3B8" opacity="0.75" />
       {/* Battlement notches across top */}
       <path
         d="M -14 -13 L -14 -7 L -6 -7 L -6 -13 L -2 -13 L -2 -7 L 6 -7 L 6 -13 L 14 -13 L 14 -5 L -14 -5 Z"
@@ -438,9 +438,9 @@ export function WallGlyph() {
 export function IceOverlayGlyph() {
   return (
     <g pointerEvents="none">
-      {/* Semi-transparent crystalline ice casing around the resource */}
+      {/* Semi-transparent crystalline ice casing around the resource (flat-top) */}
       <polygon
-        points="0,-29 25,-14.5 25,14.5 0,29 -25,14.5 -25,-14.5"
+        points="29,0 14.5,25 -14.5,25 -29,0 -14.5,-25 14.5,-25"
         fill="rgba(125, 211, 252, 0.34)"
         stroke="#E0F2FE"
         strokeWidth="2.8"
@@ -448,7 +448,7 @@ export function IceOverlayGlyph() {
       />
       {/* Bright inner frost rim */}
       <polygon
-        points="0,-24 20.8,-12 20.8,12 0,24 -20.8,12 -20.8,-12"
+        points="24,0 12,20.8 -12,20.8 -24,0 -12,-20.8 12,-20.8"
         fill="none"
         stroke="#38BDF8"
         strokeWidth="1.8"
@@ -498,19 +498,19 @@ export function RainbowGemGlyph() {
     <g>
       <ellipse cx="0" cy="20" rx="18" ry="5.5" fill="#0B1318" opacity="0.5" />
       <g className="animate-rainbow-spin">
-        {/* Outer rainbow hex glow */}
+        {/* Outer rainbow hex glow (flat-top) */}
         <polygon
-          points="0,-24 21,-12 21,12 0,24 -21,12 -21,-12"
+          points="24,0 12,21 -12,21 -24,0 -12,-21 12,-21"
           fill="#FFFFFF"
           opacity="0.24"
         />
         {/* 6 colored crystal facets */}
-        <polygon points="0,0 0,-21 18,-10.5" fill="#F43F5E" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
-        <polygon points="0,0 18,-10.5 18,10.5" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
-        <polygon points="0,0 18,10.5 0,21" fill="#FACC15" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
-        <polygon points="0,0 0,21 -18,10.5" fill="#22C55E" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
-        <polygon points="0,0 -18,10.5 -18,-10.5" fill="#06B6D4" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
-        <polygon points="0,0 -18,-10.5 0,-21" fill="#A855F7" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
+        <polygon points="0,0 21,0 10.5,18" fill="#F43F5E" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
+        <polygon points="0,0 10.5,18 -10.5,18" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
+        <polygon points="0,0 -10.5,18 -21,0" fill="#FACC15" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
+        <polygon points="0,0 -21,0 -10.5,-18" fill="#22C55E" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
+        <polygon points="0,0 -10.5,-18 10.5,-18" fill="#06B6D4" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
+        <polygon points="0,0 10.5,-18 21,0" fill="#A855F7" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
       </g>
       {/* Inner luminous white star core */}
       <polygon
@@ -597,17 +597,17 @@ export function RelicGlyph() {
       {/* Ornate golden fairy portrait medallion rim */}
       <circle cx="0" cy="-1" r="21.5" fill="#78350F" stroke="#451A03" strokeWidth="2.2" />
       <circle cx="0" cy="-1" r="19.8" fill="#FBBF24" stroke="#FEF08A" strokeWidth="1.5" />
-      {/* Dark backdrop inside portrait circle */}
-      <circle cx="0" cy="-1" r="18.2" fill="#172436" />
-      {/* Framed close-up of Fada Pipoca's smiling face */}
+      {/* Warm twilight violet backdrop behind transparent Lumina cutout */}
+      <circle cx="0" cy="-1" r="18.2" fill="#321A4C" />
+      {/* Framed close-up of Fada Lumina's smiling face */}
       <g clipPath={`url(#${clipId})`}>
         <image
           href={FAIRY_PORTRAIT_SRC}
-          x="-48"
-          y="-39.5"
-          width="98"
-          height="98"
-          preserveAspectRatio="xMidYMid slice"
+          x="-135.2"
+          y="-38.3"
+          width="260"
+          height="146.25"
+          preserveAspectRatio="none"
         />
         {/* Subtle glossy cartoon glass highlight */}
         <path
@@ -737,10 +737,10 @@ function CartoonTilePuck({
   palette: PuckPalette;
   children: React.ReactNode;
 }) {
-  // Rounded-corner hex puck vertices (radius ~33) with chunky 2.5D bottom skirt (+6px)
-  const hexFace = '0,-33 28.5,-16.5 28.5,16.5 0,33 -28.5,16.5 -28.5,-16.5';
-  const hexSkirt = '0,-27 28.5,-10.5 28.5,22.5 0,39 -28.5,22.5 -28.5,-10.5';
-  const hexInner = '0,-28.5 24.7,-14.2 24.7,14.2 0,28.5 -24.7,14.2 -24.7,-14.2';
+  // Flat-top hex puck vertices (radius ~33) with chunky 2.5D bottom skirt (+6px)
+  const hexFace = '33,0 16.5,28.5 -16.5,28.5 -33,0 -16.5,-28.5 16.5,-28.5';
+  const hexSkirt = '33,6 16.5,34.5 -16.5,34.5 -33,6 -16.5,-22.5 16.5,-22.5';
+  const hexInner = '28.5,0 14.25,24.7 -14.25,24.7 -28.5,0 -14.25,-24.7 14.25,-24.7';
   const gradId = `puck-${palette.mid.replace('#', '')}`;
 
   return (
@@ -786,9 +786,9 @@ function CartoonTilePuck({
           strokeLinejoin="round"
           opacity="0.58"
         />
-        {/* Cartoon curved top specular highlight */}
+        {/* Cartoon curved top specular highlight (flat-top) */}
         <path
-          d="M -22 -14 L 0 -27 L 22 -14 L 15 -9 Q 0 -17 -15 -9 Z"
+          d="M -15 -26 L 15 -26 L 23 -12 L 15 -14 Q 0 -18 -15 -14 L -23 -12 Z"
           fill="#FFFFFF"
           opacity="0.28"
         />
@@ -799,39 +799,617 @@ function CartoonTilePuck({
   );
 }
 
-export function TileArt({ tile }: { tile: Tile }) {
+function MirrorGlyph() {
+  const hexFace = '33,0 16.5,28.5 -16.5,28.5 -33,0 -16.5,-28.5 16.5,-28.5';
+  const hexSkirt = '33,6 16.5,34.5 -16.5,34.5 -33,6 -16.5,-22.5 16.5,-22.5';
+  return (
+    <g>
+      <defs>
+        <linearGradient id="mirror-face-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#F5D0FE" />
+          <stop offset="45%" stopColor="#A855F7" />
+          <stop offset="100%" stopColor="#3B0764" />
+        </linearGradient>
+      </defs>
+      <polygon transform="translate(0, 7)" points={hexFace} fill="#050A0E" opacity="0.5" />
+      <polygon transform="translate(0, -1)" points={hexSkirt} fill="#2E1065" stroke="#1E1B4B" strokeWidth="3" strokeLinejoin="round" />
+      <g transform="translate(0, -3.5)">
+        <polygon points={hexFace} fill="url(#mirror-face-grad)" stroke="#E9D5FF" strokeWidth="2.8" strokeLinejoin="round" />
+        {/* Faceted mirror reflection slashes */}
+        <polygon points="-24,-6 -7,-25 4,-25 -22,3" fill="#FFFFFF" opacity="0.34" />
+        <polygon points="-14,19 20,-15 24,-7 -6,23" fill="#FFFFFF" opacity="0.22" />
+        <polygon points="24,0 12,21 -12,21 -24,0 -12,-21 12,-21" fill="none" stroke="#F5D0FE" strokeWidth="1.6" opacity="0.72" />
+        {/* Bold reverse-spin emblem */}
+        <circle cx="0" cy="0" r="13.5" fill="#1E1038" stroke="#F0ABFC" strokeWidth="2.2" />
+        <path d="M -6.5 -3.5 L 5.5 -3.5 M 2.5 -7 L 6.5 -3.5 L 2.5 0" fill="none" stroke="#FEF08A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M 6.5 3.5 L -5.5 3.5 M -2.5 0 L -6.5 3.5 L -2.5 7" fill="none" stroke="#67E8F9" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </g>
+  );
+}
+
+function MagmaGlyph({ hp = 2 }: { hp?: number }) {
+  const cracked = hp <= 1;
+  const hexFace = '33,0 16.5,28.5 -16.5,28.5 -33,0 -16.5,-28.5 16.5,-28.5';
+  const hexSkirt = '33,6 16.5,34.5 -16.5,34.5 -33,6 -16.5,-22.5 16.5,-22.5';
+  return (
+    <g>
+      <defs>
+        <radialGradient id={cracked ? 'magma-cracked-grad' : 'magma-solid-grad'} cx="50%" cy="45%" r="60%">
+          <stop offset="0%" stopColor={cracked ? '#FEF08A' : '#7C2D12'} />
+          <stop offset="55%" stopColor={cracked ? '#F97316' : '#3B1810'} />
+          <stop offset="100%" stopColor={cracked ? '#7C2D12' : '#1C0D0A'} />
+        </radialGradient>
+      </defs>
+      <polygon transform="translate(0, 7)" points={hexFace} fill="#050A0E" opacity="0.54" />
+      <polygon transform="translate(0, -1)" points={hexSkirt} fill="#1C0D0A" stroke="#090403" strokeWidth="3" strokeLinejoin="round" />
+      <g transform="translate(0, -3.5)">
+        <polygon
+          points={hexFace}
+          fill={`url(#${cracked ? 'magma-cracked-grad' : 'magma-solid-grad'})`}
+          stroke={cracked ? '#FDBA74' : '#7C2D12'}
+          strokeWidth="2.8"
+          strokeLinejoin="round"
+        />
+        {/* Volcanic obsidian plates */}
+        <polygon points="-21,-10 -4,-24 4,-6 -16,4" fill="#291512" stroke="#140907" strokeWidth="1.6" opacity={cracked ? 0.72 : 0.92} />
+        <polygon points="5,-23 22,-10 18,9 3,-2" fill="#291512" stroke="#140907" strokeWidth="1.6" opacity={cracked ? 0.72 : 0.92} />
+        <polygon points="-18,8 2,3 17,14 0,25" fill="#291512" stroke="#140907" strokeWidth="1.6" opacity={cracked ? 0.72 : 0.92} />
+        {/* Glowing lava fissures */}
+        <path
+          d="M -2 -25 L 3 -5 L 20 -9 M 3 -5 L -17 6 M 3 -5 L 12 16"
+          fill="none"
+          stroke={cracked ? '#FEF08A' : '#F97316'}
+          strokeWidth={cracked ? '4.2' : '2.6'}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M -2 -25 L 3 -5 L 20 -9 M 3 -5 L -17 6 M 3 -5 L 12 16"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth={cracked ? '1.6' : '0.8'}
+          strokeLinecap="round"
+          opacity={cracked ? 0.9 : 0.45}
+        />
+        {/* HP indicator badge */}
+        <g transform="translate(16, -18)">
+          <circle cx="0" cy="0" r="9" fill={cracked ? '#EA580C' : '#291512'} stroke="#FDE047" strokeWidth="1.8" />
+          <text
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#FEF08A"
+            fontSize="11"
+            fontWeight="900"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            {cracked ? '1' : '2'}
+          </text>
+        </g>
+      </g>
+    </g>
+  );
+}
+
+function VineOverlayGlyph() {
+  return (
+    <g pointerEvents="none">
+      {/* Braided thorny vines locking the hex edges */}
+      <path
+        d="M -26 -14 Q -8 -2 26 -12 M -26 12 Q 2 -2 26 14 M -14 -26 Q 4 0 -10 28 M 12 -26 Q -4 2 14 26"
+        fill="none"
+        stroke="#052E16"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M -26 -14 Q -8 -2 26 -12 M -26 12 Q 2 -2 26 14 M -14 -26 Q 4 0 -10 28 M 12 -26 Q -4 2 14 26"
+        fill="none"
+        stroke="#22C55E"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+      {/* Crimson thorns & leaves */}
+      <polygon points="-14,-11 -8,-18 -6,-9" fill="#F43F5E" stroke="#4C0519" strokeWidth="1.2" />
+      <polygon points="15,-10 22,-15 17,-4" fill="#F43F5E" stroke="#4C0519" strokeWidth="1.2" />
+      <polygon points="-12,13 -19,17 -10,20" fill="#F43F5E" stroke="#4C0519" strokeWidth="1.2" />
+      <polygon points="11,14 19,19 8,21" fill="#F43F5E" stroke="#4C0519" strokeWidth="1.2" />
+      {/* Center vine-lock knot */}
+      <circle cx="0" cy="0" r="8.5" fill="#14532D" stroke="#86EFAC" strokeWidth="2" />
+      <path d="M -3.5 0 L -3.5 -3 A 3.5 3.5 0 0 1 3.5 -3 L 3.5 0" fill="none" stroke="#FEF08A" strokeWidth="1.8" />
+      <rect x="-4.5" y="0" width="9" height="6" rx="1.5" fill="#FEF08A" />
+    </g>
+  );
+}
+
+function WebOverlayGlyph() {
+  return (
+    <g pointerEvents="none">
+      {/* Radial silk threads (flat-top) */}
+      <g stroke="#E2E8F0" strokeWidth="1.7" opacity="0.88" strokeLinecap="round">
+        <line x1="-29" y1="0" x2="29" y2="0" />
+        <line x1="-14.5" y1="-25" x2="14.5" y2="25" />
+        <line x1="-14.5" y1="25" x2="14.5" y2="-25" />
+      </g>
+      {/* Concentric scalloped spiderweb rings (flat-top) */}
+      <polygon
+        points="24,0 12,21 -12,21 -24,0 -12,-21 12,-21"
+        fill="rgba(226, 232, 240, 0.22)"
+        stroke="#F8FAFC"
+        strokeWidth="1.6"
+        opacity="0.9"
+      />
+      <polygon
+        points="13,0 6.5,11.5 -6.5,11.5 -13,0 -6.5,-11.5 6.5,-11.5"
+        fill="none"
+        stroke="#E2E8F0"
+        strokeWidth="1.5"
+        opacity="0.88"
+      />
+      {/* +1 move cost badge */}
+      <g transform="translate(16, -18)">
+        <rect x="-12" y="-8.5" width="24" height="17" rx="8.5" fill="#1E293B" stroke="#E2E8F0" strokeWidth="1.8" />
+        <text
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill="#FEF08A"
+          fontSize="10"
+          fontWeight="900"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          +1
+        </text>
+      </g>
+    </g>
+  );
+}
+
+function SmokeOverlayGlyph() {
+  return (
+    <g pointerEvents="none">
+      {/* Swirling alchemical smoke cloud puffs */}
+      <circle cx="-11" cy="-6" r="13" fill="#581C87" opacity="0.72" />
+      <circle cx="11" cy="-5" r="12" fill="#6B21A8" opacity="0.74" />
+      <circle cx="0" cy="8" r="14" fill="#4C1D95" opacity="0.78" />
+      <circle cx="-10" cy="-8" r="9.5" fill="#A855F7" opacity="0.58" />
+      <circle cx="9" cy="-7" r="8.5" fill="#C084FC" opacity="0.52" />
+      <circle cx="1" cy="5" r="10" fill="#9333EA" opacity="0.58" />
+      {/* Glowing unstable potion bubbles */}
+      <circle cx="-9" cy="-9" r="3.4" fill="#D8B4FE" stroke="#3B0764" strokeWidth="1.2" />
+      <circle cx="10" cy="-3" r="4.2" fill="#4ADE80" stroke="#14532D" strokeWidth="1.4" />
+      <circle cx="-2" cy="11" r="2.8" fill="#A3E635" stroke="#1A2E05" strokeWidth="1.2" />
+      <circle cx="9" cy="-4.5" r="1.2" fill="#FFFFFF" opacity="0.85" />
+    </g>
+  );
+}
+
+function CursedOverlayGlyph({ turns }: { turns: number }) {
+  const urgent = turns <= 2;
+  return (
+    <g pointerEvents="none">
+      {/* Toxic hex ring around puck (flat-top) */}
+      <polygon
+        points="31,0 15.5,27 -15.5,27 -31,0 -15.5,-27 15.5,-27"
+        fill={urgent ? 'rgba(220, 38, 38, 0.24)' : 'rgba(132, 204, 22, 0.18)'}
+        stroke={urgent ? '#FB7185' : '#A3E635'}
+        strokeWidth="3.2"
+        strokeLinejoin="round"
+      />
+      {/* Mini poison potion icon top-left */}
+      <g transform="translate(-15, -16)">
+        <circle cx="0" cy="2" r="7.5" fill="#1A2E05" stroke="#A3E635" strokeWidth="1.8" />
+        <rect x="-2.5" y="-7.5" width="5" height="3.5" rx="1" fill="#D9F99D" />
+        <circle cx="0" cy="3" r="3.2" fill="#84CC16" />
+      </g>
+      {/* Prominent countdown badge */}
+      <g transform="translate(15, -16)">
+        <circle
+          cx="0"
+          cy="0"
+          r="11.5"
+          fill={urgent ? '#991B1B' : '#1E293B'}
+          stroke={urgent ? '#FEF08A' : '#A3E635'}
+          strokeWidth="2.4"
+        />
+        <text
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill={urgent ? '#FEF08A' : '#ECFCCB'}
+          fontSize="13.5"
+          fontWeight="900"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          {turns}
+        </text>
+      </g>
+    </g>
+  );
+}
+
+/**
+ * Sculpted 2.5D flat-top hex board cell with 3 directional extruded side walls,
+ * sunlit top-left bevel edge, and recessed inner cradle.
+ * Geometry is sized to sit cleanly inside HEX_SIZE = 43 spacing with zero neighbor overlap.
+ */
+export function Hex25DSocket({
+  radius = 39.2,
+  depth = 5.8,
+  lift = -3.0,
+  topFill,
+  leftWallFill = '#2D556D',
+  frontWallFill = '#163142',
+  rightWallFill = '#0B1C27',
+  stroke = '#5FA7C2',
+  strokeWidth = 1.6,
+  strokeDasharray,
+  sunlitRim = 'rgba(224, 242, 254, 0.58)',
+  showCradle = true,
+  cradleStroke = 'rgba(186, 230, 253, 0.24)',
+}: {
+  radius?: number;
+  depth?: number;
+  lift?: number;
+  topFill: string;
+  leftWallFill?: string;
+  frontWallFill?: string;
+  rightWallFill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  strokeDasharray?: string;
+  sunlitRim?: string;
+  showCradle?: boolean;
+  cradleStroke?: string;
+}) {
+  const r = radius;
+  const hr = r * 0.5;
+  const h = r * 0.8660254;
+  const y0 = lift;
+  const yb = lift + depth;
+
+  // Flat-top vertices: 0=R, 1=BR, 2=BL, 3=L, 4=TL, 5=TR
+  const topPts = `${r.toFixed(1)},${y0.toFixed(1)} ${hr.toFixed(1)},${(y0 + h).toFixed(1)} ${(-hr).toFixed(1)},${(y0 + h).toFixed(1)} ${(-r).toFixed(1)},${y0.toFixed(1)} ${(-hr).toFixed(1)},${(y0 - h).toFixed(1)} ${hr.toFixed(1)},${(y0 - h).toFixed(1)}`;
+  const shadowPts = `${r.toFixed(1)},${(yb + 1.8).toFixed(1)} ${hr.toFixed(1)},${(yb + h + 1.8).toFixed(1)} ${(-hr).toFixed(1)},${(yb + h + 1.8).toFixed(1)} ${(-r).toFixed(1)},${(yb + 1.8).toFixed(1)} ${(-hr).toFixed(1)},${(yb - h + 1.8).toFixed(1)} ${hr.toFixed(1)},${(yb - h + 1.8).toFixed(1)}`;
+
+  // 3 visible extruded front-lower faces
+  const leftWallPts = `${(-r).toFixed(1)},${y0.toFixed(1)} ${(-hr).toFixed(1)},${(y0 + h).toFixed(1)} ${(-hr).toFixed(1)},${(yb + h).toFixed(1)} ${(-r).toFixed(1)},${yb.toFixed(1)}`;
+  const frontWallPts = `${(-hr).toFixed(1)},${(y0 + h).toFixed(1)} ${hr.toFixed(1)},${(y0 + h).toFixed(1)} ${hr.toFixed(1)},${(yb + h).toFixed(1)} ${(-hr).toFixed(1)},${(yb + h).toFixed(1)}`;
+  const rightWallPts = `${hr.toFixed(1)},${(y0 + h).toFixed(1)} ${r.toFixed(1)},${y0.toFixed(1)} ${r.toFixed(1)},${yb.toFixed(1)} ${hr.toFixed(1)},${(yb + h).toFixed(1)}`;
+
+  // Sunlit top-left edge polyline (L -> TL -> TR -> R) and shaded lower rim (R -> BR -> BL -> L)
+  const sunlitEdge = `${(-r).toFixed(1)},${y0.toFixed(1)} ${(-hr).toFixed(1)},${(y0 - h).toFixed(1)} ${hr.toFixed(1)},${(y0 - h).toFixed(1)} ${r.toFixed(1)},${y0.toFixed(1)}`;
+  const innerR = r - 4.8;
+  const ihr = innerR * 0.5;
+  const ih = innerR * 0.8660254;
+  const cradlePts = `${innerR.toFixed(1)},${y0.toFixed(1)} ${ihr.toFixed(1)},${(y0 + ih).toFixed(1)} ${(-ihr).toFixed(1)},${(y0 + ih).toFixed(1)} ${(-innerR).toFixed(1)},${y0.toFixed(1)} ${(-ihr).toFixed(1)},${(y0 - ih).toFixed(1)} ${ihr.toFixed(1)},${(y0 - ih).toFixed(1)}`;
+  const cradleTopShadow = `${(-innerR).toFixed(1)},${y0.toFixed(1)} ${(-ihr).toFixed(1)},${(y0 - ih).toFixed(1)} ${ihr.toFixed(1)},${(y0 - ih).toFixed(1)} ${innerR.toFixed(1)},${y0.toFixed(1)}`;
+  const cradleBottomRim = `${(-innerR).toFixed(1)},${y0.toFixed(1)} ${(-ihr).toFixed(1)},${(y0 + ih).toFixed(1)} ${ihr.toFixed(1)},${(y0 + ih).toFixed(1)} ${innerR.toFixed(1)},${y0.toFixed(1)}`;
+
+  return (
+    <g>
+      {/* Ambient occlusion drop shadow underneath the 2.5D cell plinth */}
+      <polygon points={shadowPts} fill="#040A0E" opacity="0.62" />
+      {/* 3 directional extruded side facets */}
+      <polygon points={leftWallPts} fill={leftWallFill} stroke="#071118" strokeWidth="1" strokeLinejoin="round" />
+      <polygon points={frontWallPts} fill={frontWallFill} stroke="#071118" strokeWidth="1" strokeLinejoin="round" />
+      <polygon points={rightWallPts} fill={rightWallFill} stroke="#071118" strokeWidth="1" strokeLinejoin="round" />
+      {/* Subtle vertical light-catching bevel at bottom-left corner */}
+      <line
+        x1={(-hr).toFixed(1)}
+        y1={(y0 + h).toFixed(1)}
+        x2={(-hr).toFixed(1)}
+        y2={(yb + h).toFixed(1)}
+        stroke="rgba(224, 242, 254, 0.34)"
+        strokeWidth="1.1"
+      />
+      {/* Raised top stone face */}
+      <polygon
+        points={topPts}
+        fill={topFill}
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+        strokeDasharray={strokeDasharray}
+        strokeLinejoin="round"
+      />
+      {/* Crisp top-left sunlit rim */}
+      <polyline
+        points={sunlitEdge}
+        fill="none"
+        stroke={sunlitRim}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Recessed inner carved socket cradle */}
+      {showCradle && (
+        <g pointerEvents="none">
+          <polygon points={cradlePts} fill="rgba(5, 13, 20, 0.24)" stroke="none" />
+          <polyline
+            points={cradleTopShadow}
+            fill="none"
+            stroke="rgba(4, 10, 16, 0.56)"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points={cradleBottomRim}
+            fill="none"
+            stroke={cradleStroke}
+            strokeWidth="1.15"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/**
+ * Option 3 ('relief25d'): Tactile 2.5D faceted gemstone / carved medallion piece.
+ * Combines an offset contact shadow, 3 directional extruded side walls,
+ * 6 angled upper chamfer facets, a directional top plateau, and floating embossed artwork.
+ */
+function Relief25DPiece({
+  palette,
+  children,
+}: {
+  palette: PuckPalette;
+  children: React.ReactNode;
+}) {
+  const gradId = `relief25d-${palette.mid.replace('#', '')}`;
+  const shadowGradId = `relief25d-sh-${palette.ink.replace('#', '')}`;
+
+  // Outer flat-top rim (R = 30.2) at topY = -5.2, extruded down D = 9.2 to baseY = +4.0
+  // Inner elevated plateau (r = 23.6) at platY = -7.0 so upper chamfers visibly slope upward!
+  const R = 30.2;
+  const hR = R * 0.5; // 15.1
+  const vR = R * 0.8660254; // 26.15
+  const topY = -5.2;
+  const baseY = 4.0;
+
+  const r = 23.6;
+  const hr = r * 0.5; // 11.8
+  const vr = r * 0.8660254; // 20.44
+  const platY = -7.0;
+
+  // Outer rim points
+  const o0 = `${R},${topY}`;
+  const o1 = `${hR},${(topY + vR).toFixed(1)}`;
+  const o2 = `${-hR},${(topY + vR).toFixed(1)}`;
+  const o3 = `${-R},${topY}`;
+  const o4 = `${-hR},${(topY - vR).toFixed(1)}`;
+  const o5 = `${hR},${(topY - vR).toFixed(1)}`;
+
+  // Extruded bottom points
+  const b0 = `${R},${baseY}`;
+  const b1 = `${hR},${(baseY + vR).toFixed(1)}`;
+  const b2 = `${-hR},${(baseY + vR).toFixed(1)}`;
+  const b3 = `${-R},${baseY}`;
+
+  // Inner plateau points
+  const i0 = `${r},${platY}`;
+  const i1 = `${hr},${(platY + vr).toFixed(1)}`;
+  const i2 = `${-hr},${(platY + vr).toFixed(1)}`;
+  const i3 = `${-r},${platY}`;
+  const i4 = `${-hr},${(platY - vr).toFixed(1)}`;
+  const i5 = `${hr},${(platY - vr).toFixed(1)}`;
+
+  const outerHex = `${o0} ${o1} ${o2} ${o3} ${o4} ${o5}`;
+  const plateauHex = `${i0} ${i1} ${i2} ${i3} ${i4} ${i5}`;
+
+  return (
+    <g>
+      <defs>
+        <linearGradient id={gradId} x1="0.12" y1="0" x2="0.88" y2="1">
+          <stop offset="0%" stopColor={palette.rim} stopOpacity="0.95" />
+          <stop offset="22%" stopColor={palette.top} />
+          <stop offset="76%" stopColor={palette.mid} />
+          <stop offset="100%" stopColor={palette.side} />
+        </linearGradient>
+        <linearGradient id={shadowGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={palette.side} />
+          <stop offset="100%" stopColor={palette.ink} />
+        </linearGradient>
+      </defs>
+
+      {/* Directional cast shadow grounded on the 2.5D carved socket */}
+      <polygon
+        transform="translate(2.4, 10.6)"
+        points={outerHex}
+        fill="#03070B"
+        opacity="0.54"
+      />
+
+      {/* 3 directional extruded 2.5D side walls */}
+      {/* Bottom-left wall: catches grazing key light */}
+      <polygon
+        points={`${o3} ${o2} ${b2} ${b3}`}
+        fill={palette.mid}
+        stroke={palette.ink}
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+      {/* Front-bottom wall: core body thickness */}
+      <polygon
+        points={`${o2} ${o1} ${b1} ${b2}`}
+        fill={`url(#${shadowGradId})`}
+        stroke={palette.ink}
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+      {/* Bottom-right wall: deep shadow flank */}
+      <polygon
+        points={`${o1} ${o0} ${b0} ${b1}`}
+        fill={palette.ink}
+        stroke={palette.ink}
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+      {/* Specular vertical bevel highlight on the bottom-left 3D edge */}
+      <line
+        x1={-hR}
+        y1={(topY + vR).toFixed(1)}
+        x2={-hR}
+        y2={(baseY + vR).toFixed(1)}
+        stroke={palette.rim}
+        strokeWidth="1.4"
+        opacity="0.62"
+      />
+
+      {/* 6 angled chamfered bevels climbing from outer rim to raised inner plateau */}
+      {/* Top chamfer (brightest sunlit facet) */}
+      <polygon points={`${o4} ${o5} ${i5} ${i4}`} fill={palette.rim} opacity="0.92" />
+      {/* Top-left chamfer (sunlit) */}
+      <polygon points={`${o3} ${o4} ${i4} ${i3}`} fill={palette.top} />
+      <polygon points={`${o3} ${o4} ${i4} ${i3}`} fill="#FFFFFF" opacity="0.28" />
+      {/* Top-right chamfer (mid-lit) */}
+      <polygon points={`${o5} ${o0} ${i0} ${i5}`} fill={palette.top} opacity="0.92" />
+      {/* Bottom-left chamfer (grazing mid) */}
+      <polygon points={`${o2} ${o3} ${i3} ${i2}`} fill={palette.mid} />
+      {/* Bottom chamfer (front shaded slope) */}
+      <polygon points={`${o1} ${o2} ${i2} ${i1}`} fill={palette.side} opacity="0.88" />
+      {/* Bottom-right chamfer (deepest slope) */}
+      <polygon points={`${o0} ${o1} ${i1} ${i0}`} fill={palette.ink} opacity="0.82" />
+
+      {/* Outer crisp rim stroke unifying the 6 chamfers */}
+      <polygon
+        points={outerHex}
+        fill="none"
+        stroke={palette.ink}
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+
+      {/* Raised inner top plateau with diagonal 3D directional lighting */}
+      <polygon
+        points={plateauHex}
+        fill={`url(#${gradId})`}
+        stroke={palette.ink}
+        strokeWidth="1.1"
+        strokeOpacity="0.35"
+        strokeLinejoin="round"
+      />
+      {/* Crisp sunlit specular edge on top-left of plateau */}
+      <polyline
+        points={`${i3} ${i4} ${i5} ${i0}`}
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.72"
+      />
+      {/* Subtle sculpted glossy reflection crescent */}
+      <path
+        d={`M ${-hr} ${(platY - vr + 1).toFixed(1)} L ${hr} ${(platY - vr + 1).toFixed(1)} L ${(r - 5).toFixed(1)} ${(platY - 9).toFixed(1)} Q 0 ${(platY - 14).toFixed(1)} ${(-r + 5).toFixed(1)} ${(platY - 9).toFixed(1)} Z`}
+        fill="#FFFFFF"
+        opacity="0.22"
+      />
+
+      {/* Floating 2.5D Embossed Artwork: directional cast shadow + raised illuminated glyph */}
+      <g
+        transform={`translate(1.8, ${(platY + 3.4).toFixed(1)}) scale(0.84)`}
+        opacity="0.34"
+        style={{ filter: 'brightness(0)' }}
+      >
+        {children}
+      </g>
+      <g transform={`translate(0, ${(platY - 0.6).toFixed(1)}) scale(0.86)`}>
+        {children}
+      </g>
+    </g>
+  );
+}
+
+function EmblemOnlyPiece({
+  children,
+  scale = 1.18,
+}: {
+  children: React.ReactNode;
+  scale?: number;
+}) {
+  return (
+    <g>
+      {/* Soft contact shadow grounding the illustrated emblem inside its delineated hex cell */}
+      <ellipse cx="0" cy="23" rx="18" ry="5" fill="#040A0E" opacity="0.46" />
+      <g transform={`translate(0, -1) scale(${scale})`}>{children}</g>
+    </g>
+  );
+}
+
+function renderStyledPiece(
+  pieceStyle: PieceStyle,
+  palette: PuckPalette,
+  children: React.ReactNode,
+  emblemScale = 1.18
+) {
+  if (pieceStyle === 'emblem') {
+    return <EmblemOnlyPiece scale={emblemScale}>{children}</EmblemOnlyPiece>;
+  }
+  if (pieceStyle === 'relief25d') {
+    return <Relief25DPiece palette={palette}>{children}</Relief25DPiece>;
+  }
+  return <CartoonTilePuck palette={palette}>{children}</CartoonTilePuck>;
+}
+
+export function TileArt({
+  tile,
+  pieceStyle = 'relief25d',
+}: {
+  tile: Tile;
+  pieceStyle?: PieceStyle;
+}) {
   if (tile.kind === 'relic') {
-    return (
-      <CartoonTilePuck palette={SPECIAL_PUCK.relic}>
-        <RelicGlyph />
-      </CartoonTilePuck>
-    );
+    return renderStyledPiece(pieceStyle, SPECIAL_PUCK.relic, <RelicGlyph />, 1.16);
   }
 
   if (tile.kind === 'obstacle') {
-    if (tile.obstacle === 'wall') return <WallGlyph />;
+    if (tile.obstacle === 'wall') {
+      return pieceStyle === 'relief25d' ? (
+        <g transform="translate(0, -2.5)">
+          <WallGlyph />
+        </g>
+      ) : (
+        <WallGlyph />
+      );
+    }
+    if (tile.obstacle === 'mirror') {
+      return pieceStyle === 'relief25d' ? (
+        <g transform="translate(0, -2)">
+          <MirrorGlyph />
+        </g>
+      ) : (
+        <MirrorGlyph />
+      );
+    }
+    if (tile.obstacle === 'magma') {
+      return pieceStyle === 'relief25d' ? (
+        <g transform="translate(0, -2)">
+          <MagmaGlyph hp={tile.magmaHp ?? 2} />
+        </g>
+      ) : (
+        <MagmaGlyph hp={tile.magmaHp ?? 2} />
+      );
+    }
   }
 
   if (tile.kind === 'special') {
     if (tile.special === 'bomb') {
-      return (
-        <CartoonTilePuck palette={SPECIAL_PUCK.bomb}>
-          <BombGlyph targetResource={tile.targetResource} />
-        </CartoonTilePuck>
+      return renderStyledPiece(
+        pieceStyle,
+        SPECIAL_PUCK.bomb,
+        <BombGlyph targetResource={tile.targetResource} />,
+        1.18
       );
     }
     if (tile.special === 'rainbow') {
-      return (
-        <CartoonTilePuck palette={SPECIAL_PUCK.rainbow}>
-          <RainbowGemGlyph />
-        </CartoonTilePuck>
-      );
+      return renderStyledPiece(pieceStyle, SPECIAL_PUCK.rainbow, <RainbowGemGlyph />, 1.16);
     }
     if (tile.special === 'magnet') {
-      return (
-        <CartoonTilePuck palette={SPECIAL_PUCK.magnet}>
-          <MagnetGlyph targetResource={tile.targetResource} />
-        </CartoonTilePuck>
+      return renderStyledPiece(
+        pieceStyle,
+        SPECIAL_PUCK.magnet,
+        <MagnetGlyph targetResource={tile.targetResource} />,
+        1.16
       );
     }
   }
@@ -858,30 +1436,59 @@ export function TileArt({ tile }: { tile: Tile }) {
     }
   })();
 
-  if (tile.frozen) {
+  const hasAnyOverlay = Boolean(
+    tile.frozen ||
+      tile.vined ||
+      tile.webbed ||
+      tile.smoked ||
+      (tile.cursedTurns ?? 0) > 0
+  );
+
+  const corePiece = renderStyledPiece(
+    pieceStyle,
+    PUCK_PALETTES[res],
+    <>
+      {baseGlyph}
+      {tile.reinforced && <ReinforcedStoneOverlay />}
+    </>,
+    1.18
+  );
+
+  if (hasAnyOverlay) {
+    const oy = pieceStyle === 'emblem' ? 0 : pieceStyle === 'relief25d' ? -5.5 : -3;
     return (
       <g>
-        <CartoonTilePuck palette={PUCK_PALETTES[res]}>
-          {baseGlyph}
-          {tile.reinforced && <ReinforcedStoneOverlay />}
-        </CartoonTilePuck>
-        <g transform="translate(0, -3) scale(0.92)">
-          <IceOverlayGlyph />
-        </g>
+        {corePiece}
+        {tile.frozen && (
+          <g transform={`translate(0, ${oy}) scale(0.95)`}>
+            <IceOverlayGlyph />
+          </g>
+        )}
+        {tile.vined && (
+          <g transform={`translate(0, ${oy})`}>
+            <VineOverlayGlyph />
+          </g>
+        )}
+        {tile.webbed && (
+          <g transform={`translate(0, ${oy})`}>
+            <WebOverlayGlyph />
+          </g>
+        )}
+        {tile.smoked && (
+          <g transform={`translate(0, ${oy})`}>
+            <SmokeOverlayGlyph />
+          </g>
+        )}
+        {(tile.cursedTurns ?? 0) > 0 && (
+          <g transform={`translate(0, ${oy})`}>
+            <CursedOverlayGlyph turns={tile.cursedTurns!} />
+          </g>
+        )}
       </g>
     );
   }
 
-  if (tile.reinforced) {
-    return (
-      <CartoonTilePuck palette={PUCK_PALETTES[res]}>
-        {baseGlyph}
-        <ReinforcedStoneOverlay />
-      </CartoonTilePuck>
-    );
-  }
-
-  return <CartoonTilePuck palette={PUCK_PALETTES[res]}>{baseGlyph}</CartoonTilePuck>;
+  return corePiece;
 }
 
 export function ResourceIcon({ resource, size = 26 }: { resource: ResourceType; size?: number }) {
@@ -905,7 +1512,7 @@ export function CoinIcon({ size = 22 }: { size?: number }) {
       <circle cx="16" cy="15.5" r="13" fill="#F59E0B" stroke="#FDE68A" strokeWidth="2" />
       <circle cx="16" cy="15.5" r="9.2" fill="#D97706" />
       <polygon
-        points="16,9.5 21,12.5 21,18.5 16,21.5 11,18.5 11,12.5"
+        points="22,15.5 19,20.5 13,20.5 10,15.5 13,10.5 19,10.5"
         fill="#FDE68A"
         stroke="#B45309"
         strokeWidth="1"
@@ -950,6 +1557,54 @@ export function ReinforcedStoneIcon({ size = 22 }: { size?: number }) {
   );
 }
 
+export function VineIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="-30 -30 60 60" aria-hidden="true">
+      <VineOverlayGlyph />
+    </svg>
+  );
+}
+
+export function WebIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="-30 -30 60 60" aria-hidden="true">
+      <WebOverlayGlyph />
+    </svg>
+  );
+}
+
+export function SmokeIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="-28 -28 56 56" aria-hidden="true">
+      <SmokeOverlayGlyph />
+    </svg>
+  );
+}
+
+export function CursedIcon({ size = 22, turns = 6 }: { size?: number; turns?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="-32 -34 64 68" aria-hidden="true">
+      <CursedOverlayGlyph turns={turns} />
+    </svg>
+  );
+}
+
+export function MirrorIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="-34 -38 68 78" aria-hidden="true">
+      <MirrorGlyph />
+    </svg>
+  );
+}
+
+export function MagmaIcon({ size = 22, hp = 2 }: { size?: number; hp?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="-34 -38 68 78" aria-hidden="true">
+      <MagmaGlyph hp={hp} />
+    </svg>
+  );
+}
+
 export function RelicIcon({ size = 26 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="-28 -28 56 56" aria-hidden="true">
@@ -962,7 +1617,7 @@ export function InactiveCellIcon({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="-28 -28 56 56" aria-hidden="true">
       <polygon
-        points="0,-24 21,-12 21,12 0,24 -21,12 -21,-12"
+        points="24,0 12,21 -12,21 -24,0 -12,-21 12,-21"
         fill="#1E1B2E"
         stroke="#A78BFA"
         strokeWidth="2.8"
@@ -978,7 +1633,7 @@ export function SanctuaryIcon({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="-28 -28 56 56" aria-hidden="true">
       <polygon
-        points="0,-24 21,-12 21,12 0,24 -21,12 -21,-12"
+        points="24,0 12,21 -12,21 -24,0 -12,-21 12,-21"
         fill="#064E3B"
         stroke="#34D399"
         strokeWidth="2.8"

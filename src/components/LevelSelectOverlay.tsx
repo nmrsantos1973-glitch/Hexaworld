@@ -2,6 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
+  Clapperboard,
+  Eye,
+  Film,
   Info,
   PencilRuler,
   Play,
@@ -9,10 +12,17 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { getLevelSectors, SectorInfo } from '../game/levels';
+import { getLevelSectors, LEVELS, SectorInfo } from '../game/levels';
 import { getStoryChapter } from '../game/story';
 import { BoardShape, LevelDefinition, SavedProgress, StoryChapterId } from '../game/types';
-import { CoinIcon, RelicIcon } from './ResourceArt';
+import { FAIRY_HOUSE_MENU_SRC } from './FairyHouseBackdrop';
+import {
+  CoinIcon,
+  IceIcon,
+  MiniSpecialIcon,
+  ReinforcedStoneIcon,
+  RelicIcon,
+} from './ResourceArt';
 
 interface LevelSelectOverlayProps {
   progress: SavedProgress;
@@ -24,6 +34,9 @@ interface LevelSelectOverlayProps {
   onOpenEditor: () => void;
   onOpenRecipeBook: () => void;
   onPreviewRegion: (regionId: StoryChapterId) => void;
+  onPreviewTutorialMenu: () => void;
+  onPlayInterlude: () => void;
+  onOpenInterludeEditor: () => void;
 }
 
 const SHAPE_LABELS: Record<BoardShape, string> = {
@@ -32,6 +45,7 @@ const SHAPE_LABELS: Record<BoardShape, string> = {
   ring: 'Anel',
   hourglass: 'Ampulheta',
   temple: 'Templo',
+  islands: 'Ilhas Flutuantes',
   custom: 'Custom',
 };
 
@@ -47,6 +61,9 @@ export function LevelSelectOverlay({
   onOpenEditor,
   onOpenRecipeBook,
   onPreviewRegion,
+  onPreviewTutorialMenu,
+  onPlayInterlude,
+  onOpenInterludeEditor,
 }: LevelSelectOverlayProps) {
   const sectors = useMemo(() => getLevelSectors(), []);
   const [activeFilter, setActiveFilter] = useState<SectorFilter>('all');
@@ -59,9 +76,7 @@ export function LevelSelectOverlay({
 
   const showCustomSection = activeFilter === 'all' || activeFilter === 'custom';
   const completedCount = useMemo(
-    () =>
-      Object.values(progress.bestCoins).filter((score) => typeof score === 'number' && score > 0)
-        .length,
+    () => LEVELS.filter((lvl) => (progress.bestCoins[lvl.level] ?? 0) > 0).length,
     [progress.bestCoins]
   );
 
@@ -75,7 +90,7 @@ export function LevelSelectOverlay({
               Regiões & Níveis
             </h2>
             <p className="text-[10px] font-bold text-slate-300 tabular-nums mt-0.5">
-              {completedCount}/15 poções concluídas
+              {completedCount}/{LEVELS.length} poções concluídas
             </p>
           </div>
           <button
@@ -138,6 +153,163 @@ export function LevelSelectOverlay({
 
       {/* Scrollable Sectors List */}
       <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3 py-3 flex flex-col gap-3.5 pb-6">
+        {/* Casa da Fada · Tutoriais Guiados (Básico & Peças Especiais) */}
+        {activeFilter === 'all' && (
+          <section className="relative overflow-hidden rounded-3xl border-2 border-fuchsia-300/55 shadow-[0_12px_28px_rgba(0,0,0,0.45)] shrink-0">
+            <img
+              src={FAIRY_HOUSE_MENU_SRC}
+              alt="Casa da Fada"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(20, 12, 30, 0.45) 0%, rgba(16, 10, 26, 0.86) 50%, rgba(10, 8, 22, 0.96) 100%)',
+              }}
+            />
+            <div className="relative z-10 p-3.5 flex flex-col gap-2.5">
+              {/* Tutorial 1: Básico */}
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-fuchsia-300 leading-none">
+                    Tutorial 1 · Básico
+                  </div>
+                  <h3 className="font-display text-base font-bold text-white leading-tight mt-0.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]">
+                    Casa da Fada Melvina
+                  </h3>
+                  <p className="text-[11px] font-medium text-slate-200/90 leading-snug mt-0.5">
+                    Clicar, rodar, custo de jogadas e recolher passo a passo.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={onOpenInterludeEditor}
+                    className="w-8 h-8 rounded-xl bg-[#2E1640]/90 hover:bg-white/15 border border-fuchsia-300/50 text-fuchsia-200 flex items-center justify-center cursor-pointer"
+                    aria-label="Abrir Editor de Interlúdios"
+                    title="Editor de Interlúdios"
+                  >
+                    <Clapperboard className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={onPlayInterlude}
+                    className="w-8 h-8 rounded-xl bg-[#2A1438]/90 hover:bg-white/15 border border-amber-300/50 text-amber-200 flex items-center justify-center cursor-pointer"
+                    aria-label="Ver interlúdio da Fada"
+                    title="Ver interlúdio"
+                  >
+                    <Film className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={onPreviewTutorialMenu}
+                    className="w-8 h-8 rounded-xl bg-[#1A1228]/85 hover:bg-white/15 border border-fuchsia-300/45 text-fuchsia-200 flex items-center justify-center cursor-pointer"
+                    aria-label="Ver cenário animado da Casa da Fada"
+                    title="Ver cenário animado no menu"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => onSelectLevel(0)}
+                    className="px-2.5 h-8 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#1A1204] font-display text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>{progress.tutorialCompleted ? 'Repetir' : 'Jogar'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Tutorial 2: Peças Especiais */}
+              <div className="rounded-2xl bg-[#0C1D2B]/88 border border-cyan-300/50 px-3 py-2.5 flex items-center justify-between gap-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 leading-none">
+                      Tutorial 2 · Peças Especiais
+                    </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <MiniSpecialIcon special="bomb" size={14} />
+                      <MiniSpecialIcon special="rainbow" size={14} />
+                      <MiniSpecialIcon special="magnet" size={14} />
+                    </span>
+                  </div>
+                  <h4 className="font-display text-sm font-bold text-white leading-tight mt-0.5">
+                    Oficina das Especiais
+                  </h4>
+                  <p className="text-[10.5px] font-medium text-slate-200/90 leading-snug mt-0.5">
+                    Domina Bomba (6+), Prisma (7+), Íman (8+) e Super Combos!
+                  </p>
+                </div>
+                <button
+                  onClick={() => onSelectLevel(-1)}
+                  className="px-2.5 h-8 rounded-xl bg-gradient-to-b from-cyan-300 to-sky-400 hover:brightness-105 text-[#041824] font-display text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 shadow-[0_2px_0_#0369A1]"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>
+                    {progress.specialsTutorialCompleted || (progress.bestCoins[-1] ?? 0) > 0
+                      ? 'Repetir'
+                      : 'Jogar'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Tutorial 3: Gelo, Armadura & Peças */}
+              <div className="rounded-2xl bg-[#0B2324]/90 border border-emerald-300/55 px-3 py-2.5 flex items-center justify-between gap-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300 leading-none">
+                      Tutorial 3 · Gelo, Armadura & Peças
+                    </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <IceIcon size={14} />
+                      <ReinforcedStoneIcon size={14} />
+                      <RelicIcon size={14} />
+                    </span>
+                  </div>
+                  <h4 className="font-display text-sm font-bold text-white leading-tight mt-0.5">
+                    Academia dos Obstáculos
+                  </h4>
+                  <p className="text-[10.5px] font-medium text-slate-200/90 leading-snug mt-0.5">
+                    Aprende Gelo, Armadura, Peças Desacopladas, Casa Nula e Fada!
+                  </p>
+                </div>
+                <button
+                  onClick={() => onSelectLevel(-3)}
+                  className="px-2.5 h-8 rounded-xl bg-gradient-to-b from-emerald-300 to-teal-400 hover:brightness-105 text-[#041E18] font-display text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 shadow-[0_2px_0_#047857]"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>
+                    {progress.obstaclesTutorialCompleted || (progress.bestCoins[-3] ?? 0) > 0
+                      ? 'Repetir'
+                      : 'Jogar'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Desafio Especial: Ilhas Flutuantes (Peças Desacopladas) */}
+              <div className="rounded-2xl bg-[#0B1C2D]/90 border border-sky-300/55 px-3 py-2.5 flex items-center justify-between gap-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300 leading-none">
+                      Tabuleiro Especial · Peças Desacopladas
+                    </span>
+                  </div>
+                  <h4 className="font-display text-sm font-bold text-white leading-tight mt-0.5">
+                    Ilhas Flutuantes
+                  </h4>
+                  <p className="text-[10.5px] font-medium text-slate-200/90 leading-snug mt-0.5">
+                    Ilhas isoladas fora do tabuleiro — só recolhidas com Peças Especiais!
+                  </p>
+                </div>
+                <button
+                  onClick={() => onSelectLevel(-2)}
+                  className="px-2.5 h-8 rounded-xl bg-gradient-to-b from-sky-300 to-indigo-400 hover:brightness-105 text-[#051526] font-display text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 shadow-[0_2px_0_#3730A3]"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>{(progress.bestCoins[-2] ?? 0) > 0 ? 'Repetir' : 'Jogar'}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
         {visibleSectors.map((sector) => {
           const chapter = getStoryChapter(sector.id);
           const sectorCleared = sector.levels.filter(

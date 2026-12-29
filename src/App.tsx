@@ -10,10 +10,16 @@ import {
 } from 'lucide-react';
 import { BottomNav, MenuTabScreen, TopResourceBar } from './components/BottomNav';
 import { FairyBanner, RegionAtmosphere } from './components/FairyCompanion';
+import { FAIRY_HOUSE_MENU_SRC, FairyHouseBackdrop } from './components/FairyHouseBackdrop';
 import { FlyingCoin, FlyingCoinsLayer } from './components/FlyingCoins';
 import { ActiveRotationAnim, BoardFX, HexBoard } from './components/HexBoard';
+import { InterludeEditor } from './components/InterludeEditor';
+import { InterludePlayer } from './components/InterludePlayer';
 import { LevelEditor } from './components/LevelEditor';
+import { LevelPanelEditor } from './components/LevelPanelEditor';
+import { LevelPanelView } from './components/LevelPanelView';
 import { LevelSelectOverlay } from './components/LevelSelectOverlay';
+import { LuminaInterlude } from './components/LuminaInterlude';
 import { MenuLivingBackdrop } from './components/MenuLivingBackdrop';
 import {
   RankingOverlay,
@@ -25,7 +31,7 @@ import {
 import { EndOverlay, PauseOverlay, TitleOverlay } from './components/Overlays';
 import { RecipeBookModal } from './components/RecipeBookModal';
 import { RegionIntroCard } from './components/RegionIntroCard';
-import { TutorialGuide, TutorialStep } from './components/TutorialGuide';
+import { TutorialGuide } from './components/TutorialGuide';
 import {
   CoinIcon,
   IceIcon,
@@ -40,12 +46,29 @@ import { applyCollectionPlan, planCollection } from './game/collection';
 import { FairyMood, pickFairyQuip } from './game/fairy';
 import {
   computeBoardBounds,
+  getDetachedBoardKeys,
   getLevelBoardCoords,
   getLevelBoardKeySet,
   getNeighborKeys,
   isValidRotationCenter,
   keyToPixel,
 } from './game/hexGrid';
+import {
+  InterludeProject,
+  loadActiveIntroId,
+  loadInterludes,
+  saveActiveIntroId,
+  saveInterludes,
+} from './game/interludes';
+import {
+  getPanelStoreKey,
+  LevelPanelConfig,
+  LevelPanelKind,
+  LevelPanelsStore,
+  loadLevelPanels,
+  resolveActiveLevelPanel,
+  saveLevelPanels,
+} from './game/levelPanels';
 import {
   consumeLife,
   createFreshProgress,
@@ -59,8 +82,27 @@ import {
   syncLivesRegen,
 } from './game/levels';
 import { consumeDoubleRotateCharge, INITIAL_METERS } from './game/meters';
+import {
+  createStudioBackup,
+  downloadJsonFile,
+  parseStudioImport,
+  readJsonFile,
+} from './game/projectBackup';
 import { applyGravityAndRefill, generateInitialBoard } from './game/refill';
-import { isRingBlocked, rotateBySteps } from './game/rotation';
+import {
+  createTutorialBoardByPreset,
+  getTutorialBoardGuide,
+  TUTORIAL_PIVOT_KEY,
+  TUTORIAL_SCRIPTS,
+  TutorialMode,
+} from './game/tutorialScript';
+import {
+  getRingWebExtraCost,
+  isMirrorPivot,
+  isRingBlocked,
+  rotateBySteps,
+} from './game/rotation';
+import { getActiveSpecialObstacle, tickPostRotationObstacles } from './game/obstacles';
 import { checkSanctuaryDeliveries, RELIC_DELIVERY_BONUS_COINS } from './game/sanctuary';
 import { getStoryChapter } from './game/story';
 import {
@@ -80,6 +122,7 @@ import {
   RotationDirection,
   SavedProgress,
   SPECIAL_META,
+  SPECIAL_OBSTACLE_META,
   SpecialType,
   StoryChapterId,
 } from './game/types';
@@ -113,9 +156,21 @@ export default function App() {
   const [activeCustomLevel, setActiveCustomLevel] = useState<LevelDefinition | null>(null);
   const [editorOpen, setEditorOpen] = useState<boolean>(false);
   const [editorDraft, setEditorDraft] = useState<LevelDefinition | null>(null);
+  const [interludeProjects, setInterludeProjects] = useState<InterludeProject[]>(() =>
+    loadInterludes()
+  );
+  const [activeIntroId, setActiveIntroId] = useState<string | null>(() => loadActiveIntroId());
+  const [interludeEditorOpen, setInterludeEditorOpen] = useState<boolean>(false);
+  const [levelPanels, setLevelPanels] = useState<LevelPanelsStore>(() => loadLevelPanels());
+  const [levelPanelEditorOpen, setLevelPanelEditorOpen] = useState<boolean>(false);
+  const [activeEntryPanel, setActiveEntryPanel] = useState<LevelPanelConfig | null>(null);
   const [recipeBookOpen, setRecipeBookOpen] = useState<boolean>(false);
   const [regionIntroId, setRegionIntroId] = useState<StoryChapterId | null>(null);
-  const [tutorialStep, setTutorialStep] = useState<TutorialStep | null>(null);
+  const [tutorialMode, setTutorialMode] = useState<TutorialMode | null>(null);
+  const [tutorialStep, setTutorialStep] = useState<number | null>(null);
+  const [tutorialRotateProgress, setTutorialRotateProgress] = useState<number>(0);
+  const [previewTutorialMenu, setPreviewTutorialMenu] = useState<boolean>(false);
+  const [interludeMode, setInterludeMode] = useState<'none' | 'into_tutorial' | 'preview'>('none');
   const [fairyCue, setFairyCue] = useState<{ id: number; mood: FairyMood; text: string } | null>(null);
   const [screen, setScreen] = useState<GameScreen>('TITLE');
   const [levelNumber, setLevelNumber] = useState<number>(() => Math.min(loadProgress().unlockedLevel, LEVELS.length));
@@ -125,8 +180,10 @@ export default function App() {
   );
   const boardCoords = useMemo(() => getLevelBoardCoords(level), [level]);
   const boardKeySet = useMemo(() => getLevelBoardKeySet(level), [level]);
+  const detachedCellSet = useMemo(() => getDetachedBoardKeys(boardCoords), [boardCoords]);
   const boardBounds = useMemo(() => computeBoardBounds(boardCoords, HEX_SIZE, 28), [boardCoords]);
   const storyChapter = useMemo(() => getStoryChapter(level.storyChapter), [level.storyChapter]);
+  const [detachedNotice, setDetachedNotice] = useState<{ id: number; text: string } | null>(null);
 
   const [board, setBoard] = useState<HexBoardMap>(() => generateInitialBoard(getLevelDefinition(Math.min(loadProgress().unlockedLevel, LEVELS.length))));
   const [movesLeft, setMovesLeft] = useState<number>(() => getLevelDefinition(Math.min(loadProgress().unlockedLevel, LEVELS.length)).moves);
@@ -157,6 +214,7 @@ export default function App() {
   const timersRef = useRef<number[]>([]);
   const busyRef = useRef<boolean>(false);
   const levelPersistedRef = useRef<boolean>(false);
+  const smokeIdleRotationsRef = useRef<number>(0);
   const dragRef = useRef<{
     pointerId: number;
     startClientX: number;
@@ -195,13 +253,28 @@ export default function App() {
 
   // Play soft enchanted harp/music-box ambience colored for the active region
   useEffect(() => {
-    if (screen === 'PLAYING' && !progress.muted && !editorOpen && !regionIntroId) {
+    if (
+      screen === 'PLAYING' &&
+      !progress.muted &&
+      !editorOpen &&
+      !levelPanelEditorOpen &&
+      !activeEntryPanel &&
+      !regionIntroId
+    ) {
       soundEngine.startRegionAmbience(storyChapter.id);
     } else {
       soundEngine.stopAmbience();
     }
     return () => soundEngine.stopAmbience();
-  }, [editorOpen, progress.muted, regionIntroId, screen, storyChapter.id]);
+  }, [
+    activeEntryPanel,
+    editorOpen,
+    levelPanelEditorOpen,
+    progress.muted,
+    regionIntroId,
+    screen,
+    storyChapter.id,
+  ]);
 
   const triggerFairyCue = useCallback(
     (mood: FairyMood, seed = Date.now()) => {
@@ -256,10 +329,10 @@ export default function App() {
     [level.sanctuaryCells]
   );
 
-  // Derived real-time cluster detection & exact pivot/meter/null-aware collection preview
+  // Derived real-time cluster detection & exact pivot/meter/null/detached-aware collection preview
   const clusters = useMemo(
-    () => detectClusters(board, inactiveCellSet),
-    [board, inactiveCellSet]
+    () => detectClusters(board, inactiveCellSet, detachedCellSet),
+    [board, inactiveCellSet, detachedCellSet]
   );
   const previewPlan = useMemo(
     () =>
@@ -269,28 +342,65 @@ export default function App() {
         objectives: level.objectives,
         currentCollected: collected,
         inactiveCellSet,
+        detachedCellSet,
       }),
-    [board, selectedPivot, meters, level.objectives, collected, inactiveCellSet]
+    [board, selectedPivot, meters, level.objectives, collected, inactiveCellSet, detachedCellSet]
   );
   const readyCount = previewPlan.totalCollectedCount;
   const readyMultiplier = previewPlan.multiplier;
   const showCrystalMeter = level.allowedResources.includes('crystal');
   const showEnergyMeter = level.allowedResources.includes('energy');
   const selectedRingBlocked = useMemo(
-    () => (selectedPivot ? isRingBlocked(board, selectedPivot, boardKeySet) : false),
-    [board, boardKeySet, selectedPivot]
+    () =>
+      selectedPivot
+        ? detachedCellSet.has(selectedPivot) ||
+          !isValidRotationCenter(selectedPivot, boardKeySet) ||
+          isRingBlocked(board, selectedPivot, boardKeySet)
+        : false,
+    [board, boardKeySet, detachedCellSet, selectedPivot]
   );
+  const tutorialDef =
+    tutorialMode !== null && tutorialStep !== null
+      ? (TUTORIAL_SCRIPTS[tutorialMode][tutorialStep] ?? null)
+      : null;
+  const tutorialGuide = useMemo(
+    () => getTutorialBoardGuide(tutorialDef, tutorialRotateProgress),
+    [tutorialDef, tutorialRotateProgress]
+  );
+  const tutorialBlocksBoard =
+    tutorialDef !== null &&
+    (tutorialDef.interaction === 'button' ||
+      tutorialDef.interaction === 'collect' ||
+      tutorialDef.interaction === 'finish');
+  const tutorialStepsRemaining =
+    tutorialDef?.interaction === 'rotate_cw'
+      ? Math.max(1, (tutorialDef.stepsNeeded ?? 1) - tutorialRotateProgress)
+      : null;
+  const tutorialCanCollectNow =
+    tutorialDef === null || tutorialDef.interaction === 'collect';
+  const tutorialCanRotateCW =
+    tutorialDef === null || tutorialDef.interaction === 'rotate_cw';
+  const tutorialCanRotateCCW = tutorialDef === null;
+
   const canCollect =
     screen === 'PLAYING' &&
     !editorOpen &&
+    !activeEntryPanel &&
     !regionIntroId &&
     !isCollecting &&
     !rotationAnim &&
+    tutorialCanCollectNow &&
     (readyCount > 0 ||
       previewPlan.unlockedIceKeys.length > 0 ||
       previewPlan.crackedStoneKeys.length > 0);
   const isBoardLocked =
-    screen !== 'PLAYING' || editorOpen || !!regionIntroId || isCollecting || !!rotationAnim;
+    screen !== 'PLAYING' ||
+    editorOpen ||
+    !!activeEntryPanel ||
+    !!regionIntroId ||
+    isCollecting ||
+    !!rotationAnim ||
+    tutorialBlocksBoard;
 
   // Intuitive contextual hint & button label when selecting a Special, Relic, or silenced tile
   const pivotCue = useMemo(() => {
@@ -302,7 +412,7 @@ export default function App() {
     if (t.kind === 'relic') {
       return {
         tone: 'emerald' as const,
-        text: 'Fada Pipoca — Roda e leva-a até ao Santuário verde!',
+        text: 'Fada Lumina — Roda e leva-a até ao Santuário verde!',
         ctaLabel: null,
       };
     }
@@ -323,41 +433,110 @@ export default function App() {
         };
       }
       if (t.special === 'bomb') {
-        const tgt = getBombTargets(board, selectedPivot, inactiveCellSet);
+        const tgt = getBombTargets(board, selectedPivot, inactiveCellSet, detachedCellSet);
         const hitCount = tgt.matchingKeys.length + tgt.wallKeys.length + tgt.iceKeys.length + tgt.comboSpecialKeys.length;
+        const islandSuffix =
+          tgt.detachedReachKeys.length > 0
+            ? ` (inclui ${tgt.detachedReachKeys.length} na ilha flutuante!)`
+            : '';
         return {
           tone: 'rose' as const,
-          text: `Bomb (6-way): press Collect to blast all ${hitCount} surrounding pieces!`,
-          ctaLabel: 'DETONATE BOMB',
+          text: `Bomba: carrega em Recolher para explodir ${hitCount} peças${islandSuffix}`,
+          ctaLabel: 'DETONAR BOMBA',
         };
       }
       if (t.special === 'magnet') {
         const tgt = getMagnetTargets(board, selectedPivot, inactiveCellSet);
         const resLabel = RESOURCE_META[tgt.targetResource].label;
+        const islandHits = tgt.matchingKeys.filter((k) => detachedCellSet.has(k)).length;
+        const islandSuffix =
+          islandHits > 0 ? ` (${islandHits} nas ilhas flutuantes!)` : '';
         return {
           tone: 'cyan' as const,
-          text: `Magnet (${resLabel}): press Collect to pull all ${tgt.matchingKeys.length} active ${resLabel} tiles!`,
-          ctaLabel: 'ACTIVATE MAGNET',
+          text: `Íman (${resLabel}): puxa ${tgt.matchingKeys.length} peças${islandSuffix}`,
+          ctaLabel: 'ATIVAR ÍMAN',
         };
       }
       if (t.special === 'rainbow') {
         return {
           tone: 'amber' as const,
-          text: 'Rainbow Gem: wildcard that joins any 4+ adjacent tiles of the same color.',
+          text: 'Prisma Arco-Íris: curinga que se junta a qualquer grupo de 4+ peças.',
           ctaLabel: null,
         };
       }
     }
 
-    if (silenced) {
+    if (t.kind === 'obstacle') {
+      if (t.obstacle === 'mirror') {
+        return {
+          tone: 'violet' as const,
+          text: 'Cristal Invertido: rodar este pivô gira o anel no sentido contrário! Só parte com Bomba/Combo.',
+          ctaLabel: null,
+        };
+      }
+      if (t.obstacle === 'magma') {
+        const hp = t.magmaHp ?? 2;
+        return {
+          tone: 'amber' as const,
+          text:
+            hp > 1
+              ? 'Pedra de Magma (2 golpes): recolhe ao lado 2× ou usa uma Bomba (+60 moedas)!'
+              : 'Pedra de Magma rachada (1 golpe): mais uma recolha ao lado explode-a por +60 moedas!',
+          ctaLabel: null,
+        };
+      }
+    }
+
+    if (t.vined) {
       return {
-        tone: 'violet' as const,
-        text: 'Null Cell: this tile is silenced here — rotate it off to reactivate.',
+        tone: 'emerald' as const,
+        text: 'Raízes Espinhosas: prende a peça e trava anéis vizinhos. Corta-a com uma recolha ao lado!',
         ctaLabel: null,
       };
     }
+
+    if (t.webbed) {
+      return {
+        tone: 'cyan' as const,
+        text: 'Teia de Aranha: rodar anéis com Teia custa +1 jogada extra. Limpa-a recolhendo ao lado!',
+        ctaLabel: null,
+      };
+    }
+
+    if (t.smoked) {
+      return {
+        tone: 'violet' as const,
+        text: 'Bolha de Fumo: espalha-se a cada 2 rotações sem limpar fumo! Dispersa-a recolhendo ao lado.',
+        ctaLabel: null,
+      };
+    }
+
+    if ((t.cursedTurns ?? 0) > 0) {
+      return {
+        tone: 'rose' as const,
+        text: `Frasco Venenoso (${t.cursedTurns} jogadas): limpa ao lado antes de chegar a 0!`,
+        ctaLabel: null,
+      };
+    }
+
+    if (silenced) {
+      return {
+        tone: 'violet' as const,
+        text: 'Casa Nula: esta peça está silenciada aqui — roda-a para fora.',
+        ctaLabel: null,
+      };
+    }
+
+    if (getRingWebExtraCost(board, selectedPivot, boardKeySet) > 0) {
+      return {
+        tone: 'cyan' as const,
+        text: 'Teia de Aranha neste anel: rodar aqui custa +1 jogada extra até a limpares!',
+        ctaLabel: null,
+      };
+    }
+
     return null;
-  }, [board, inactiveCellSet, previewPlan.combos, screen, selectedPivot]);
+  }, [board, boardKeySet, detachedCellSet, inactiveCellSet, previewPlan.combos, screen, selectedPivot]);
 
   // Complete breakdown of resources, spawns, effects, and coin math for the Collect button
   const collectDetails = useMemo(() => {
@@ -405,13 +584,34 @@ export default function App() {
       );
     }
     if (previewPlan.unlockedIceKeys.length > 0) {
-      tooltipLines.push(`Thaws: ${previewPlan.unlockedIceKeys.length} frozen tile(s)`);
+      tooltipLines.push(`Descongela: ${previewPlan.unlockedIceKeys.length} gelo(s)`);
     }
     if (previewPlan.crackedStoneKeys.length > 0) {
-      tooltipLines.push(`Cracks: ${previewPlan.crackedStoneKeys.length} reinforced stone(s)`);
+      tooltipLines.push(`Racha: ${previewPlan.crackedStoneKeys.length} armadura(s)`);
+    }
+    if (previewPlan.cutVineKeys.length > 0) {
+      tooltipLines.push(`Corta: ${previewPlan.cutVineKeys.length} raiz(es)`);
+    }
+    if (previewPlan.clearedWebKeys.length > 0) {
+      tooltipLines.push(`Limpa: ${previewPlan.clearedWebKeys.length} teia(s)`);
+    }
+    if (previewPlan.clearedSmokeKeys.length > 0) {
+      tooltipLines.push(`Dissipa: ${previewPlan.clearedSmokeKeys.length} fumo(s)`);
+    }
+    if (previewPlan.neutralizedCursedKeys.length > 0) {
+      tooltipLines.push(`Neutraliza: ${previewPlan.neutralizedCursedKeys.length} veneno(s)`);
+    }
+    if (previewPlan.crackedMagmaKeys.length > 0) {
+      tooltipLines.push(`Racha: ${previewPlan.crackedMagmaKeys.length} magma(s)`);
+    }
+    if (previewPlan.shatteredMagmaKeys.length > 0) {
+      tooltipLines.push(`Destrói: ${previewPlan.shatteredMagmaKeys.length} magma(s)`);
+    }
+    if (previewPlan.shatteredMirrorKeys.length > 0) {
+      tooltipLines.push(`Parte: ${previewPlan.shatteredMirrorKeys.length} espelho(s)`);
     }
     if (previewPlan.energyChargeGained > 0) {
-      tooltipLines.push(`Double-Rotate: +${previewPlan.energyChargeGained} charge(s)`);
+      tooltipLines.push(`Dupla Rotação: +${previewPlan.energyChargeGained} carga(s)`);
     }
 
     return {
@@ -441,29 +641,88 @@ export default function App() {
   );
 
   const completeTutorial = useCallback(() => {
+    const finishedMode = tutorialMode;
+    setTutorialMode(null);
     setTutorialStep(null);
+    setTutorialRotateProgress(0);
     setProgress((prev) => {
+      if (finishedMode === 'specials') {
+        if (prev.specialsTutorialCompleted) return prev;
+        const next: SavedProgress = { ...prev, specialsTutorialCompleted: true };
+        saveProgress(next);
+        return next;
+      }
+      if (finishedMode === 'obstacles') {
+        if (prev.obstaclesTutorialCompleted) return prev;
+        const next: SavedProgress = { ...prev, obstaclesTutorialCompleted: true };
+        saveProgress(next);
+        return next;
+      }
       if (prev.tutorialCompleted) return prev;
       const next: SavedProgress = { ...prev, tutorialCompleted: true };
       saveProgress(next);
       return next;
     });
-  }, []);
+  }, [tutorialMode]);
 
-  // Auto-advance Tutorial Step 0 -> 1 once the player taps an interior pivot hex
-  useEffect(() => {
-    if (tutorialStep === 0 && selectedPivot !== null) {
-      setTutorialStep(1);
+  const handleAdvanceTutorial = useCallback(() => {
+    if (!tutorialMode || tutorialStep === null) return;
+    const steps = TUTORIAL_SCRIPTS[tutorialMode];
+    const current = steps[tutorialStep];
+    if (!current) return;
+
+    if (current.interaction === 'finish' || tutorialStep >= steps.length - 1) {
+      completeTutorial();
+      return;
     }
-  }, [selectedPivot, tutorialStep]);
+
+    if (current.interaction === 'button') {
+      soundEngine.playPotionBubble();
+      setSelectedPivot(null);
+      setHoveredCenter(null);
+      setTutorialRotateProgress(0);
+      if (current.nextBoardPreset) {
+        setBoard(createTutorialBoardByPreset(current.nextBoardPreset));
+      }
+      setTutorialStep(tutorialStep + 1);
+    }
+  }, [completeTutorial, tutorialMode, tutorialStep]);
+
+  // Auto-advance any tap_pivot step once player clicks the exact guided pivot hex
+  useEffect(() => {
+    if (!tutorialDef || tutorialDef.interaction !== 'tap_pivot' || tutorialStep === null) return;
+    const expectedPivot = tutorialDef.targetPivotKey ?? TUTORIAL_PIVOT_KEY;
+    if (selectedPivot === expectedPivot) {
+      setTutorialRotateProgress(0);
+      setTutorialStep(tutorialStep + 1);
+    }
+  }, [selectedPivot, tutorialDef, tutorialStep]);
 
   const launchLevelDef = useCallback(
     (lvl: LevelDefinition) => {
       clearAllTimers();
       busyRef.current = false;
       levelPersistedRef.current = false;
+      smokeIdleRotationsRef.current = 0;
       dragRef.current = null;
-      setBoard(generateInitialBoard(lvl));
+      const launchedTutorialMode: TutorialMode | null = !lvl.isCustom
+        ? lvl.level === 0
+          ? 'basic'
+          : lvl.level === -1
+            ? 'specials'
+            : lvl.level === -3
+              ? 'obstacles'
+              : null
+        : null;
+      setBoard(
+        launchedTutorialMode === 'basic'
+          ? createTutorialBoardByPreset('basic_phase1')
+          : launchedTutorialMode === 'specials'
+            ? createTutorialBoardByPreset('specials_bomb')
+            : launchedTutorialMode === 'obstacles'
+              ? createTutorialBoardByPreset('obstacles_ice')
+              : generateInitialBoard(lvl)
+      );
       setMovesLeft(lvl.moves);
       setCollected(EMPTY_COLLECTED);
       setRelicsDelivered(0);
@@ -479,9 +738,27 @@ export default function App() {
       setFlyingCoins([]);
       setSummaryToast(null);
       setFairyCue(null);
+      const levelObstacle = !launchedTutorialMode ? getActiveSpecialObstacle(lvl) : null;
+      if (levelObstacle) {
+        const meta = SPECIAL_OBSTACLE_META[levelObstacle];
+        const nid = Date.now();
+        setDetachedNotice({
+          id: nid,
+          text: `${meta.label}: ${meta.ruleHint}`,
+        });
+        schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 4600);
+      } else {
+        setDetachedNotice(null);
+      }
       setRecipeBookOpen(false);
       setEditorOpen(false);
-      if (!lvl.isCustom && lvl.storyChapter && !progress.seenRegions.includes(lvl.storyChapter)) {
+      setTutorialRotateProgress(0);
+      if (
+        !lvl.isCustom &&
+        lvl.level >= 1 &&
+        lvl.storyChapter &&
+        !progress.seenRegions.includes(lvl.storyChapter)
+      ) {
         const chapterId = lvl.storyChapter;
         setRegionIntroId(chapterId);
         setProgress((prev) => {
@@ -496,14 +773,20 @@ export default function App() {
       } else {
         setRegionIntroId(null);
       }
-      if (!lvl.isCustom && lvl.level === 1 && !progress.tutorialCompleted) {
+      if (launchedTutorialMode) {
+        setTutorialMode(launchedTutorialMode);
         setTutorialStep(0);
       } else {
+        setTutorialMode(null);
         setTutorialStep(null);
       }
+      if (lvl.level >= 1 || lvl.isCustom) {
+        setPreviewTutorialMenu(false);
+      }
+      setActiveEntryPanel(resolveActiveLevelPanel(levelPanels, lvl, 'entry'));
       setScreen('PLAYING');
     },
-    [clearAllTimers, progress.seenRegions, progress.tutorialCompleted]
+    [clearAllTimers, levelPanels, progress.seenRegions]
   );
 
   const startLevel = useCallback(
@@ -561,10 +844,152 @@ export default function App() {
     setEditorOpen(true);
   }, []);
 
+  const handleSaveInterludeProject = useCallback((project: InterludeProject) => {
+    let savedOk = true;
+    setInterludeProjects((prev) => {
+      const idx = prev.findIndex((p) => p.id === project.id);
+      const next =
+        idx >= 0 ? prev.map((p, i) => (i === idx ? project : p)) : [project, ...prev];
+      savedOk = saveInterludes(next);
+      return next;
+    });
+    return savedOk;
+  }, []);
+
+  const handleDeleteInterludeProject = useCallback(
+    (projectId: string) => {
+      setInterludeProjects((prev) => {
+        const next = prev.filter((p) => p.id !== projectId);
+        saveInterludes(next);
+        return next;
+      });
+      if (activeIntroId === projectId) {
+        setActiveIntroId(null);
+        saveActiveIntroId(null);
+      }
+    },
+    [activeIntroId]
+  );
+
+  const handleSetActiveIntroId = useCallback((projectId: string | null) => {
+    setActiveIntroId(projectId);
+    saveActiveIntroId(projectId);
+  }, []);
+
+  const activeCustomIntro = useMemo(
+    () => (activeIntroId ? interludeProjects.find((p) => p.id === activeIntroId) ?? null : null),
+    [activeIntroId, interludeProjects]
+  );
+
+  const handleSaveLevelPanel = useCallback((config: LevelPanelConfig) => {
+    let savedOk = true;
+    const key = getPanelStoreKey(config.levelKey, config.kind);
+    setLevelPanels((prev) => {
+      const next: LevelPanelsStore = { ...prev, [key]: config };
+      savedOk = saveLevelPanels(next);
+      return next;
+    });
+    return savedOk;
+  }, []);
+
+  const handleDeleteLevelPanel = useCallback((levelKey: string, kind: LevelPanelKind) => {
+    const key = getPanelStoreKey(levelKey, kind);
+    setLevelPanels((prev) => {
+      const next: LevelPanelsStore = { ...prev };
+      delete next[key];
+      saveLevelPanels(next);
+      return next;
+    });
+  }, []);
+
+  const handleExportBackupJson = useCallback(() => {
+    const bundle = createStudioBackup({
+      customLevels,
+      interludes: interludeProjects,
+      activeIntroId,
+      levelPanels,
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadJsonFile(`hexamatch-projeto-${stamp}.json`, bundle);
+  }, [activeIntroId, customLevels, interludeProjects, levelPanels]);
+
+  const handleImportBackupJson = useCallback(
+    async (file: File): Promise<{ ok: boolean; message: string }> => {
+      try {
+        const raw = await readJsonFile(file);
+        const parsed = parseStudioImport(raw);
+        if (!parsed) {
+          return {
+            ok: false,
+            message: 'Ficheiro JSON não reconhecido. Usa um ficheiro exportado do jogo.',
+          };
+        }
+
+        if (parsed.customLevels.length > 0) {
+          setCustomLevels((prev) => {
+            const byId = new Map<string, LevelDefinition>();
+            for (const lvl of prev) {
+              if (lvl.customId) byId.set(lvl.customId, lvl);
+            }
+            for (const lvl of parsed.customLevels) {
+              const id = lvl.customId ?? `custom-${Date.now()}`;
+              byId.set(id, { ...lvl, customId: id, isCustom: true });
+            }
+            const merged = Array.from(byId.values());
+            saveCustomLevels(merged);
+            return merged;
+          });
+        }
+
+        if (parsed.interludes.length > 0) {
+          setInterludeProjects((prev) => {
+            const byId = new Map<string, InterludeProject>();
+            for (const proj of prev) byId.set(proj.id, proj);
+            for (const proj of parsed.interludes) byId.set(proj.id, proj);
+            const merged = Array.from(byId.values());
+            saveInterludes(merged);
+            return merged;
+          });
+        }
+
+        if (parsed.activeIntroId !== undefined) {
+          setActiveIntroId(parsed.activeIntroId);
+          saveActiveIntroId(parsed.activeIntroId);
+        }
+
+        const panelEntries = Object.entries(parsed.levelPanels);
+        if (panelEntries.length > 0) {
+          setLevelPanels((prev) => {
+            const merged: LevelPanelsStore = { ...prev, ...parsed.levelPanels };
+            saveLevelPanels(merged);
+            return merged;
+          });
+        }
+
+        const parts: string[] = [];
+        if (parsed.customLevels.length > 0) parts.push(`${parsed.customLevels.length} nível(is)`);
+        if (parsed.interludes.length > 0) parts.push(`${parsed.interludes.length} interlúdio(s)`);
+        if (panelEntries.length > 0) parts.push(`${panelEntries.length} painel(is)`);
+
+        return {
+          ok: true,
+          message: `Importado com sucesso: ${parts.join(', ')}.`,
+        };
+      } catch {
+        return {
+          ok: false,
+          message: 'Erro ao ler o ficheiro JSON. Verifica se o ficheiro está válido.',
+        };
+      }
+    },
+    []
+  );
+
   const handleGoMenu = useCallback(() => {
     clearAllTimers();
     busyRef.current = false;
     setEditorOpen(false);
+    setActiveEntryPanel(null);
     setRegionIntroId(null);
     setTutorialStep(null);
     setSelectedPivot(null);
@@ -687,7 +1112,12 @@ export default function App() {
     setSummaryToast(null);
     setFairyCue(null);
     setRegionIntroId(null);
+    setActiveEntryPanel(null);
+    setTutorialMode(null);
     setTutorialStep(null);
+    setTutorialRotateProgress(0);
+    setPreviewTutorialMenu(false);
+    setInterludeMode('none');
     setRecipeBookOpen(false);
     setEditorOpen(false);
     setNoLivesNotice(false);
@@ -706,38 +1136,51 @@ export default function App() {
     (lvlNum: number, finalCoins: number, won: boolean) => {
       if (levelPersistedRef.current) return;
       levelPersistedRef.current = true;
+      const victoryPanel = won
+        ? resolveActiveLevelPanel(levelPanels, level, 'victory')
+        : null;
+      const awardedCoins = finalCoins + (victoryPanel ? victoryPanel.bonusCoins : 0);
       setProgress((prev) => {
         if (level.isCustom) {
           const next: SavedProgress = {
             ...prev,
-            walletCoins: (prev.walletCoins ?? 0) + finalCoins,
+            walletCoins: (prev.walletCoins ?? 0) + awardedCoins,
           };
           saveProgress(next);
           return next;
         }
-        const afterLife = won ? syncLivesRegen(prev) : consumeLife(prev);
+        const isTutorialLevel = lvlNum <= 0;
+        const afterLife = won || isTutorialLevel ? syncLivesRegen(prev) : consumeLife(prev);
         const nextBest = { ...afterLife.bestCoins };
-        if (finalCoins > (nextBest[lvlNum] ?? 0)) {
-          nextBest[lvlNum] = finalCoins;
+        if (awardedCoins > (nextBest[lvlNum] ?? 0)) {
+          nextBest[lvlNum] = awardedCoins;
         }
-        const nextUnlocked = won
-          ? Math.max(afterLife.unlockedLevel, Math.min(lvlNum + 1, LEVELS.length))
-          : afterLife.unlockedLevel;
+        const nextUnlocked =
+          won && lvlNum >= 0
+            ? Math.max(afterLife.unlockedLevel, Math.min(lvlNum + 1, LEVELS.length))
+            : afterLife.unlockedLevel;
         const next: SavedProgress = {
           ...afterLife,
           unlockedLevel: nextUnlocked,
-          walletCoins: (afterLife.walletCoins ?? 0) + finalCoins,
+          walletCoins: (afterLife.walletCoins ?? 0) + awardedCoins,
           bestCoins: nextBest,
-          tutorialCompleted: afterLife.tutorialCompleted || (won && lvlNum === 1),
+          tutorialCompleted: afterLife.tutorialCompleted || (won && lvlNum === 0),
+          specialsTutorialCompleted:
+            afterLife.specialsTutorialCompleted || (won && lvlNum === -1),
+          obstaclesTutorialCompleted:
+            afterLife.obstaclesTutorialCompleted || (won && lvlNum === -3),
         };
         saveProgress(next);
         return next;
       });
-      if (won && lvlNum === 1) {
+      if (won && lvlNum <= 0) {
+        setTutorialMode(null);
         setTutorialStep(null);
+        setTutorialRotateProgress(0);
+        setPreviewTutorialMenu(false);
       }
     },
-    [level.isCustom]
+    [level, levelPanels]
   );
 
   // Convert screen pointer coordinates into exact SVG board coordinates
@@ -753,7 +1196,7 @@ export default function App() {
     return { x: svgPt.x, y: svgPt.y };
   }, []);
 
-  // Compute snapped signed steps from raw drag angle, clamped to available moves
+  // Compute snapped signed steps from raw drag angle, clamped to available moves (max 6 per rotation)
   const computeSnappedSteps = useCallback(
     (rawDeg: number) => {
       let steps = Math.round(rawDeg / 60);
@@ -761,8 +1204,9 @@ export default function App() {
       if (steps === 0 && Math.abs(rawDeg) >= 18) {
         steps = rawDeg > 0 ? 1 : -1;
       }
-      if (steps > movesLeft) steps = movesLeft;
-      if (steps < -movesLeft) steps = -movesLeft;
+      const maxSteps = Math.min(movesLeft, 6);
+      if (steps > maxSteps) steps = maxSteps;
+      if (steps < -maxSteps) steps = -maxSteps;
       return steps;
     },
     [movesLeft]
@@ -820,6 +1264,12 @@ export default function App() {
         setIsCollecting(false);
         busyRef.current = false;
 
+        if (tutorialDef?.interaction === 'collect' && tutorialStep !== null) {
+          setSelectedPivot(null);
+          setTutorialRotateProgress(0);
+          setTutorialStep(tutorialStep + 1);
+        }
+
         if (isLevelWon(nextCollected, startingDelivered, startingCoins)) {
           soundEngine.playVictory();
           schedule(() => soundEngine.playFairyGiggle(), 260);
@@ -832,6 +1282,7 @@ export default function App() {
             objectives: level.objectives,
             currentCollected: nextCollected,
             inactiveCellSet,
+            detachedCellSet,
           });
           if (
             followUp.totalCollectedCount === 0 &&
@@ -935,6 +1386,7 @@ export default function App() {
       }, 280);
     },
     [
+      detachedCellSet,
       inactiveCellSet,
       isLevelWon,
       launchFlyingCoins,
@@ -942,14 +1394,20 @@ export default function App() {
       persistLevelResult,
       sanctuaryCellSet,
       schedule,
+      tutorialDef,
+      tutorialStep,
     ]
   );
 
   // Rotate selected pivot by exact signed steps with smooth animation.
   // When Double-Rotate is armed (Energy meter charge), adds +1 extra 60° step for only 1 move.
+  // Spider Web tiles in the ring add +1 extra move cost; post-rotation ticks Cursed Vials & Smoke spread.
   const commitRotationSteps = useCallback(
     (centerKey: string, signedSteps: number, fromAngle = 0) => {
-      const clampedMoves = Math.max(-movesLeft, Math.min(movesLeft, signedSteps));
+      const webExtra = getRingWebExtraCost(board, centerKey, boardKeySet);
+      const maxSteps =
+        webExtra > 0 ? Math.max(1, Math.min(6, movesLeft - webExtra)) : Math.min(movesLeft, 6);
+      const clampedMoves = Math.max(-maxSteps, Math.min(maxSteps, signedSteps));
       if (clampedMoves === 0 || busyRef.current || screen !== 'PLAYING') {
         setRotationAnim(null);
         return;
@@ -958,7 +1416,7 @@ export default function App() {
       const useDoubleCharge = doubleRotateArmed && meters.doubleRotateCharges > 0;
       const dir = clampedMoves > 0 ? 1 : -1;
       const actualSteps = useDoubleCharge ? clampedMoves + dir : clampedMoves;
-      const movesCost = Math.abs(clampedMoves);
+      const movesCost = Math.min(movesLeft, Math.abs(clampedMoves) + webExtra);
 
       const result = rotateBySteps(board, centerKey, actualSteps, boardKeySet);
       if (!result) {
@@ -987,6 +1445,9 @@ export default function App() {
         angle: fromAngle,
         isDragging: false,
         pendingSteps: actualSteps,
+        movesCost,
+        remainingAfter: remainingMoves,
+        isDoubleBoosted: useDoubleCharge,
       });
 
       requestAnimationFrame(() => {
@@ -998,29 +1459,70 @@ export default function App() {
             angle: targetAngle,
             isDragging: false,
             pendingSteps: actualSteps,
+            movesCost,
+            remainingAfter: remainingMoves,
+            isDoubleBoosted: useDoubleCharge,
           });
         });
       });
 
       schedule(() => {
-        setBoard(result.board);
-        setMovesLeft(remainingMoves);
+        const obstacleTick = tickPostRotationObstacles(
+          result.board,
+          boardKeySet,
+          inactiveCellSet,
+          detachedCellSet,
+          smokeIdleRotationsRef.current
+        );
+        smokeIdleRotationsRef.current = obstacleTick.nextSmokeIdleRotations;
+        const finalBoard = obstacleTick.board;
+        const finalMoves = Math.max(0, remainingMoves - obstacleTick.movesStolen);
+
+        setBoard(finalBoard);
+        setMovesLeft(finalMoves);
         setRotationAnim(null);
-        setTutorialStep((s) => (s === 1 ? 2 : s));
-        if (remainingMoves === 4) {
-          triggerFairyCue('worried', remainingMoves);
+
+        if (obstacleTick.cursedBurstKeys.length > 0) {
+          soundEngine.playStoneCrack();
+          const nid = Date.now();
+          setDetachedNotice({
+            id: nid,
+            text: `Frasco Venenoso rebentou! -${obstacleTick.movesStolen} jogada e peças vizinhas congeladas!`,
+          });
+          schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 3400);
+        } else if (obstacleTick.smokeSpreadKey) {
+          const nid = Date.now();
+          setDetachedNotice({
+            id: nid,
+            text: 'A Bolha de Fumo espalhou-se para uma peça vizinha! Recolhe ao lado para a dispersar.',
+          });
+          schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 3000);
+        }
+
+        if (tutorialDef?.interaction === 'rotate_cw' && tutorialStep !== null) {
+          const needed = tutorialDef.stepsNeeded ?? 1;
+          const nextProg = tutorialRotateProgress + Math.abs(actualSteps);
+          if (nextProg >= needed) {
+            setTutorialRotateProgress(0);
+            setTutorialStep(tutorialStep + 1);
+          } else {
+            setTutorialRotateProgress(nextProg);
+          }
+        }
+        if (finalMoves === 4) {
+          triggerFairyCue('worried', finalMoves);
         }
 
         // Immediately deliver any Relic rotated directly onto a Sanctuary socket!
-        const hasDelivery = checkSanctuaryDeliveries(result.board, sanctuaryCellSet).deliveredCount > 0;
+        const hasDelivery = checkSanctuaryDeliveries(finalBoard, sanctuaryCellSet).deliveredCount > 0;
         if (hasDelivery) {
           resolveSanctuaryChain(
-            result.board,
+            finalBoard,
             collected,
             relicsDelivered,
             coins,
             meters,
-            remainingMoves
+            finalMoves
           );
         } else {
           busyRef.current = false;
@@ -1032,7 +1534,9 @@ export default function App() {
       boardKeySet,
       coins,
       collected,
+      detachedCellSet,
       doubleRotateArmed,
+      inactiveCellSet,
       meters,
       movesLeft,
       relicsDelivered,
@@ -1041,17 +1545,35 @@ export default function App() {
       schedule,
       screen,
       triggerFairyCue,
+      tutorialDef,
+      tutorialRotateProgress,
+      tutorialStep,
     ]
   );
 
-  // Quick button rotate (CCW / CW) for the selected pivot
+  // Quick button rotate (CCW / CW) for the selected pivot (Mirror pivots invert spin!)
   const handleRotateButton = useCallback(
     (direction: RotationDirection) => {
       if (!selectedPivot || busyRef.current || movesLeft <= 0 || screen !== 'PLAYING') return;
+      if (direction === 'cw' && !tutorialCanRotateCW) return;
+      if (direction === 'ccw' && !tutorialCanRotateCCW) return;
+      if (detachedCellSet.has(selectedPivot) || !isValidRotationCenter(selectedPivot, boardKeySet)) return;
       if (isRingBlocked(board, selectedPivot, boardKeySet)) return;
-      commitRotationSteps(selectedPivot, direction === 'cw' ? 1 : -1, 0);
+      const baseStep = direction === 'cw' ? 1 : -1;
+      const signedStep = isMirrorPivot(board, selectedPivot) ? -baseStep : baseStep;
+      commitRotationSteps(selectedPivot, signedStep, 0);
     },
-    [board, boardKeySet, commitRotationSteps, movesLeft, screen, selectedPivot]
+    [
+      board,
+      boardKeySet,
+      commitRotationSteps,
+      detachedCellSet,
+      movesLeft,
+      screen,
+      selectedPivot,
+      tutorialCanRotateCCW,
+      tutorialCanRotateCW,
+    ]
   );
 
   const handleToggleDoubleRotate = useCallback(() => {
@@ -1068,8 +1590,12 @@ export default function App() {
       const svgPt = clientToSvgPoint(e.clientX, e.clientY);
       if (!svgPt) return;
 
+      const selectedCanRotateRing =
+        selectedPivot !== null &&
+        !detachedCellSet.has(selectedPivot) &&
+        isValidRotationCenter(selectedPivot, boardKeySet);
       const isNeighborOfSelected =
-        selectedPivot !== null && getNeighborKeys(selectedPivot).includes(key);
+        selectedCanRotateRing && selectedPivot !== null && getNeighborKeys(selectedPivot).includes(key);
 
       if (isNeighborOfSelected && selectedPivot && !isRingBlocked(board, selectedPivot, boardKeySet)) {
         const centerPx = keyToPixel(selectedPivot, HEX_SIZE);
@@ -1109,7 +1635,7 @@ export default function App() {
         lastTickStep: 0,
       };
     },
-    [board, boardKeySet, clientToSvgPoint, movesLeft, screen, selectedPivot]
+    [board, boardKeySet, clientToSvgPoint, detachedCellSet, movesLeft, screen, selectedPivot]
   );
 
   // Pointer Move: unwrap angle continuously so dragging rotates tiles CW/CCW smoothly
@@ -1135,11 +1661,26 @@ export default function App() {
       while (delta < -Math.PI) delta += Math.PI * 2;
       drag.prevAngleRad = currAngle;
 
-      // Rubber-band clamp slightly beyond available moves
-      const maxDeg = movesLeft * 60 + 16;
-      drag.rawDeg = Math.max(-maxDeg, Math.min(maxDeg, drag.rawDeg + (delta * 180) / Math.PI));
+      const mirrorSpin = isMirrorPivot(board, drag.pivotKey);
+      const effectiveDelta = mirrorSpin ? -delta : delta;
+      const webExtra = getRingWebExtraCost(board, drag.pivotKey, boardKeySet);
+      const maxStepsForDrag =
+        webExtra > 0 ? Math.max(1, Math.min(6, movesLeft - webExtra)) : Math.min(movesLeft, 6);
 
-      const pendingSteps = computeSnappedSteps(drag.rawDeg);
+      // Rubber-band clamp slightly beyond available moves (max 6 steps = 1 full 360° turn)
+      // During tele-guided tutorial rotation steps, smoothly guide clockwise up to exact required steps
+      const maxDeg =
+        tutorialStepsRemaining !== null
+          ? tutorialStepsRemaining * 60 + 14
+          : maxStepsForDrag * 60 + 16;
+      const minDeg = tutorialStepsRemaining !== null ? 0 : -maxDeg;
+      drag.rawDeg = Math.max(minDeg, Math.min(maxDeg, drag.rawDeg + (effectiveDelta * 180) / Math.PI));
+
+      const rawSnapped = computeSnappedSteps(drag.rawDeg);
+      const pendingSteps =
+        tutorialStepsRemaining !== null
+          ? Math.max(0, Math.min(tutorialStepsRemaining, rawSnapped))
+          : Math.max(-maxStepsForDrag, Math.min(maxStepsForDrag, rawSnapped));
       if (pendingSteps !== drag.lastTickStep) {
         drag.lastTickStep = pendingSteps;
         if (pendingSteps !== 0) {
@@ -1147,6 +1688,9 @@ export default function App() {
         }
       }
 
+      const pendingMovesCost =
+        pendingSteps === 0 ? 0 : Math.min(movesLeft, Math.abs(pendingSteps) + webExtra);
+      const isDoubleBoosted = doubleRotateArmed && meters.doubleRotateCharges > 0;
       setRotationAnim({
         centerKey: drag.pivotKey,
         direction: drag.rawDeg >= 0 ? 'cw' : 'ccw',
@@ -1154,9 +1698,21 @@ export default function App() {
         angle: drag.rawDeg,
         isDragging: true,
         pendingSteps,
+        movesCost: pendingMovesCost,
+        remainingAfter: Math.max(0, movesLeft - pendingMovesCost),
+        isDoubleBoosted,
       });
     },
-    [clientToSvgPoint, computeSnappedSteps, movesLeft]
+    [
+      board,
+      boardKeySet,
+      clientToSvgPoint,
+      computeSnappedSteps,
+      doubleRotateArmed,
+      meters.doubleRotateCharges,
+      movesLeft,
+      tutorialStepsRemaining,
+    ]
   );
 
   // Pointer Up: snap drag to exact 60° steps or select/deselect clicked pivot
@@ -1173,7 +1729,11 @@ export default function App() {
       }
 
       if (drag.isDragging && drag.pivotKey) {
-        const steps = computeSnappedSteps(drag.rawDeg);
+        const rawSteps = computeSnappedSteps(drag.rawDeg);
+        const steps =
+          tutorialStepsRemaining !== null
+            ? Math.max(0, Math.min(tutorialStepsRemaining, rawSteps))
+            : rawSteps;
         if (steps !== 0) {
           commitRotationSteps(drag.pivotKey, steps, drag.rawDeg);
         } else {
@@ -1185,6 +1745,8 @@ export default function App() {
             angle: 0,
             isDragging: false,
             pendingSteps: 0,
+            movesCost: 0,
+            remainingAfter: movesLeft,
           });
           schedule(() => setRotationAnim(null), 160);
         }
@@ -1193,13 +1755,52 @@ export default function App() {
 
       // It was a clean tap/click — select or deselect pivot
       const clicked = drag.clickedKey;
-      if (isValidRotationCenter(clicked, boardKeySet)) {
+      if (tutorialDef?.interaction === 'tap_pivot') {
+        const expectedPivot = tutorialDef.targetPivotKey ?? TUTORIAL_PIVOT_KEY;
+        if (clicked === expectedPivot) {
+          setSelectedPivot(expectedPivot);
+        }
+        return;
+      }
+      if (tutorialDef?.interaction === 'rotate_cw') {
+        // Keep the guided center locked during rotation lesson so player can't lose focus
+        setSelectedPivot(tutorialDef.targetPivotKey ?? TUTORIAL_PIVOT_KEY);
+        return;
+      }
+      if (detachedCellSet.has(clicked)) {
+        setSelectedPivot(null);
+        const nid = Date.now();
+        setDetachedNotice({
+          id: nid,
+          text: 'Ilha Flutuante: só pode ser recolhida com Peças Especiais (Íman, Bomba na borda ou Combo)!',
+        });
+        schedule(() => setDetachedNotice((cur) => (cur?.id === nid ? null : cur)), 3200);
+        return;
+      }
+
+      const clickedTile = board.get(clicked);
+      const isSelectableEdgeSpecial =
+        clickedTile?.kind === 'special' &&
+        (clickedTile.special === 'bomb' || clickedTile.special === 'magnet');
+
+      if (isValidRotationCenter(clicked, boardKeySet) || isSelectableEdgeSpecial) {
+        setDetachedNotice(null);
         setSelectedPivot((prev) => (prev === clicked ? null : clicked));
       } else {
         setSelectedPivot(null);
       }
     },
-    [boardKeySet, commitRotationSteps, computeSnappedSteps, schedule]
+    [
+      board,
+      boardKeySet,
+      commitRotationSteps,
+      computeSnappedSteps,
+      detachedCellSet,
+      movesLeft,
+      schedule,
+      tutorialDef,
+      tutorialStepsRemaining,
+    ]
   );
 
   const handleBoardPointerCancel = useCallback(() => {
@@ -1225,6 +1826,7 @@ export default function App() {
       objectives: level.objectives,
       currentCollected: collected,
       inactiveCellSet,
+      detachedCellSet,
     });
     if (
       plan.totalCollectedCount === 0 &&
@@ -1237,7 +1839,6 @@ export default function App() {
     busyRef.current = true;
     setIsCollecting(true);
     setHoveredCenter(null);
-    setTutorialStep((s) => (s === 2 ? 3 : s));
 
     // Clear pivot if the selected Bomb/Magnet/Rainbow itself was consumed
     if (selectedPivot && plan.collectedKeys.includes(selectedPivot)) {
@@ -1384,6 +1985,35 @@ export default function App() {
       });
     }
 
+    // Reset Smoke idle spread timer whenever any smoke bubble is dispersed
+    if (plan.clearedSmokeKeys.length > 0) {
+      smokeIdleRotationsRef.current = 0;
+    }
+
+    // Floating labels for all 6 new special obstacles
+    const obstacleClearBatches: Array<{ keys: string[]; label: string; color: string }> = [
+      { keys: plan.cutVineKeys, label: 'RAÍZES +20', color: '#4ADE80' },
+      { keys: plan.clearedWebKeys, label: 'TEIA +20', color: '#E2E8F0' },
+      { keys: plan.clearedSmokeKeys, label: 'FUMO +25', color: '#C084FC' },
+      { keys: plan.neutralizedCursedKeys, label: 'VENENO +35', color: '#A3E635' },
+      { keys: plan.crackedMagmaKeys, label: 'RACHAR +20', color: '#FDBA74' },
+      { keys: plan.shatteredMagmaKeys, label: 'MAGMA +60', color: '#FB923C' },
+      { keys: plan.shatteredMirrorKeys, label: 'ESPELHO +40', color: '#E879F9' },
+    ];
+    for (const batch of obstacleClearBatches) {
+      for (const oKey of batch.keys) {
+        const p = keyToPixel(oKey, HEX_SIZE);
+        floatingTexts.push({
+          id: `ft-obs-${stamp}-${batch.label}-${oKey}`,
+          x: p.x,
+          y: p.y - 10,
+          text: batch.label,
+          color: batch.color,
+          large: true,
+        });
+      }
+    }
+
     // Combo announcements
     for (const combo of plan.combos) {
       const p = keyToPixel(combo.originKey, HEX_SIZE);
@@ -1520,8 +2150,14 @@ export default function App() {
         const spTile = boardAfterClear.get(sp.key);
         if (spTile) newSpecialIdSet.add(spTile.id);
       }
-      const thawedSet = new Set(plan.unlockedIceKeys);
-      const crackedSet = new Set(plan.crackedStoneKeys);
+      const thawedSet = new Set([
+        ...plan.unlockedIceKeys,
+        ...plan.cutVineKeys,
+        ...plan.clearedWebKeys,
+        ...plan.clearedSmokeKeys,
+        ...plan.neutralizedCursedKeys,
+      ]);
+      const crackedSet = new Set([...plan.crackedStoneKeys, ...plan.crackedMagmaKeys]);
       for (const [k, tile] of gravity.board.entries()) {
         const isFalling = gravity.moves.has(k);
         nextBoard.set(k, {
@@ -1580,6 +2216,7 @@ export default function App() {
     board,
     collected,
     coins,
+    detachedCellSet,
     inactiveCellSet,
     launchFlyingCoins,
     level,
@@ -1628,10 +2265,18 @@ export default function App() {
   // Keyboard shortcuts (Space/Enter collect, Q/E or Left/Right rotate, D double-rotate, Esc deselect/pause)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (editorOpen || regionIntroId) return;
+      if (
+        editorOpen ||
+        interludeEditorOpen ||
+        levelPanelEditorOpen ||
+        !!activeEntryPanel ||
+        interludeMode !== 'none' ||
+        regionIntroId
+      )
+        return;
       if (e.key === 'Escape') {
         if (screen === 'PLAYING') {
-          if (selectedPivot) setSelectedPivot(null);
+          if (selectedPivot && tutorialStep === null) setSelectedPivot(null);
           else setScreen('PAUSED');
         } else if (screen === 'PAUSED') {
           setScreen('PLAYING');
@@ -1645,7 +2290,11 @@ export default function App() {
         }
       } else if ((e.key === ' ' || e.key === 'Enter') && screen === 'PLAYING') {
         e.preventDefault();
-        if (canCollect) handleCollect();
+        if (tutorialDef?.interaction === 'button' || tutorialDef?.interaction === 'finish') {
+          handleAdvanceTutorial();
+        } else if (canCollect) {
+          handleCollect();
+        }
       } else if ((e.key === 'q' || e.key === 'Q' || e.key === 'ArrowLeft') && screen === 'PLAYING') {
         handleRotateButton('ccw');
       } else if ((e.key === 'e' || e.key === 'E' || e.key === 'ArrowRight') && screen === 'PLAYING') {
@@ -1656,7 +2305,23 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canCollect, editorOpen, handleCollect, handleRotateButton, handleToggleDoubleRotate, regionIntroId, screen, selectedPivot]);
+  }, [
+    activeEntryPanel,
+    canCollect,
+    editorOpen,
+    handleAdvanceTutorial,
+    handleCollect,
+    handleRotateButton,
+    handleToggleDoubleRotate,
+    interludeEditorOpen,
+    interludeMode,
+    levelPanelEditorOpen,
+    regionIntroId,
+    screen,
+    selectedPivot,
+    tutorialDef,
+    tutorialStep,
+  ]);
 
   const isMenuScreen =
     screen === 'TITLE' ||
@@ -1664,6 +2329,7 @@ export default function App() {
     screen === 'LEVEL_SELECT' ||
     screen === 'RANKING' ||
     screen === 'SETTINGS';
+  const isTutorialMenu = !progress.tutorialCompleted || previewTutorialMenu;
   const nextCampaignLevel = Math.min(progress.unlockedLevel, LEVELS.length);
   const currentMenuChapter = useMemo(() => {
     const currentDef = getLevelDefinition(nextCampaignLevel);
@@ -1671,7 +2337,11 @@ export default function App() {
   }, [nextCampaignLevel]);
   const nextLifeMs = getMsUntilNextLife(progress, nowTick);
   const bestForLevel = Math.max(progress.bestCoins[level.level] ?? 0, coins);
-  const ambientBackdrop = isMenuScreen ? currentMenuChapter.menuBgImage : storyChapter.bgImage;
+  const ambientBackdrop = isMenuScreen
+    ? isTutorialMenu
+      ? FAIRY_HOUSE_MENU_SRC
+      : currentMenuChapter.menuBgImage
+    : storyChapter.bgImage;
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden flex items-center justify-center bg-[#060C12]">
@@ -1685,8 +2355,8 @@ export default function App() {
       />
       <div className="pointer-events-none hidden sm:block absolute inset-0 bg-[#050B10]/55" />
 
-      {/* Centered 9:16 Vertical Mobile Game Shell */}
-      <div className="relative w-full h-full max-w-[calc(100dvh*9/16)] overflow-hidden flex flex-col justify-between bg-[#0B161E] sm:shadow-[0_0_64px_rgba(0,0,0,0.82)] sm:border-x sm:border-white/10">
+      {/* Centered Vertical Mobile / Expanded Tabletop Game Shell */}
+      <div className="relative w-full h-full max-w-[min(100vw,calc(100dvh*0.68))] overflow-hidden flex flex-col justify-between bg-[#0B161E] sm:shadow-[0_0_64px_rgba(0,0,0,0.82)] sm:border-x sm:border-white/10">
         {/* Illustrated Story Chapter Backdrop behind the Hex Board */}
         <img
           src={storyChapter.bgImage}
@@ -1714,13 +2384,27 @@ export default function App() {
               <span className="text-xs font-extrabold text-amber-300 whitespace-nowrap tabular-nums">
                 {level.isCustom
                   ? 'Custom'
-                  : level.level === 1 && tutorialStep !== null
-                    ? 'Lv 1 · Tutorial'
-                    : `Lv ${level.level}`}
+                  : level.level === 0
+                    ? 'Tutorial 1'
+                    : level.level === -1
+                      ? 'Tutorial 2'
+                      : level.level === -3
+                        ? 'Tutorial 3'
+                        : level.level === -2
+                          ? 'Especial'
+                          : `Lv ${level.level}`}
               </span>
             </div>
             <span className="text-[10px] font-semibold text-slate-300/90 truncate leading-tight mt-0.5">
-              Reg.{storyChapter.chapterNumber} {storyChapter.title}
+              {!level.isCustom && level.level === 0
+                ? 'Casa da Fada'
+                : !level.isCustom && level.level === -1
+                  ? 'Oficina das Especiais'
+                  : !level.isCustom && level.level === -3
+                    ? 'Gelo, Armadura & Peças'
+                    : !level.isCustom && level.level === -2
+                      ? 'Ilhas Flutuantes'
+                      : `Reg.${storyChapter.chapterNumber} ${storyChapter.title}`}
             </span>
           </div>
 
@@ -1737,7 +2421,14 @@ export default function App() {
               </span>
             </div>
 
-            <div className="flex flex-col items-center leading-none" aria-label={`Jogadas restantes: ${movesLeft}`}>
+            <div
+              className={`flex flex-col items-center leading-none rounded-xl px-2 py-0.5 transition-all ${
+                tutorialDef?.hudFocus === 'moves_and_rotate'
+                  ? 'bg-amber-400/20 ring-2 ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.65)]'
+                  : ''
+              }`}
+              aria-label={`Jogadas restantes: ${movesLeft}`}
+            >
               <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                 Jog.
               </span>
@@ -1788,8 +2479,8 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Board Arena */}
-        <main className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center p-1.5">
+        {/* Main Board Arena — utilizes 99% of the screen width */}
+        <main className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center px-[0.5%] py-0.5">
           {/* Gentle non-blocking magical atmosphere & bubbling cauldron glow */}
           <RegionAtmosphere kind={storyChapter.atmosphere} accentColor={storyChapter.accentColor} />
 
@@ -1800,8 +2491,8 @@ export default function App() {
             storyChapter={storyChapter}
             clusters={clusters}
             selectedPivot={selectedPivot}
-            hoveredCenter={hoveredCenter}
-            onHoverCenter={setHoveredCenter}
+            hoveredCenter={tutorialStep !== null ? null : hoveredCenter}
+            onHoverCenter={tutorialStep !== null ? () => {} : setHoveredCenter}
             onCellPointerDown={handleCellPointerDown}
             onBoardPointerMove={handleBoardPointerMove}
             onBoardPointerUp={handleBoardPointerUp}
@@ -1811,22 +2502,47 @@ export default function App() {
             disabled={isBoardLocked || movesLeft === 0}
             inactiveCellSet={inactiveCellSet}
             sanctuaryCellSet={sanctuaryCellSet}
+            detachedCellSet={detachedCellSet}
             svgRef={boardSvgRef}
+            pieceStyle={level.pieceStyle ?? 'relief25d'}
+            tutorialGuide={
+              screen === 'PLAYING' && !regionIntroId && !editorOpen && !activeEntryPanel
+                ? tutorialGuide
+                : null
+            }
           />
 
-          {/* Interactive Level 1 Guided Tutorial */}
-          {screen === 'PLAYING' && tutorialStep !== null && !regionIntroId && !editorOpen && (
-            <TutorialGuide
-              step={tutorialStep}
-              canCollect={canCollect}
-              onFinish={completeTutorial}
-              onSkip={completeTutorial}
-            />
+          {/* Interactive Pre-Defined Tele-Guided Tutorial with Fada Melvina */}
+          {screen === 'PLAYING' &&
+            tutorialMode !== null &&
+            tutorialStep !== null &&
+            !regionIntroId &&
+            !editorOpen &&
+            !activeEntryPanel && (
+              <TutorialGuide
+                mode={tutorialMode}
+                stepIndex={tutorialStep}
+                rotateProgress={tutorialRotateProgress}
+                movesLeft={movesLeft}
+                onAdvance={handleAdvanceTutorial}
+                onFinish={completeTutorial}
+                onSkip={completeTutorial}
+              />
+            )}
+
+          {/* Non-blocking live Fada Lumina reaction banner */}
+          {fairyCue && tutorialStep === null && !pivotCue && !detachedNotice && !summaryToast && !isCollecting && (
+            <FairyBanner key={fairyCue.id} mood={fairyCue.mood} text={fairyCue.text} />
           )}
 
-          {/* Non-blocking live Fada Pipoca reaction banner */}
-          {fairyCue && tutorialStep === null && !pivotCue && !summaryToast && !isCollecting && (
-            <FairyBanner key={fairyCue.id} mood={fairyCue.mood} text={fairyCue.text} />
+          {/* Brief notice when tapping a detached floating-island cell */}
+          {detachedNotice && tutorialStep === null && !pivotCue && !summaryToast && !isCollecting && (
+            <div
+              key={detachedNotice.id}
+              className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-[25] px-3 py-1.5 rounded-2xl bg-[#071D2B]/95 backdrop-blur-md text-[11px] font-bold shadow-lg text-center max-w-[92%] leading-snug border border-sky-400/70 text-sky-100"
+            >
+              {detachedNotice.text}
+            </div>
           )}
 
           {/* Intuitive live hint when selecting a Bomb, Magnet, Rainbow, Relic, or silenced tile */}
@@ -1849,7 +2565,7 @@ export default function App() {
         )}
 
         {/* Non-blocking Collection Reward Breakdown Toast */}
-        {summaryToast && (
+        {summaryToast && tutorialStep === null && (
           <div
             key={summaryToast.id}
             className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 animate-modal-enter px-4 py-2 rounded-2xl bg-[#0F1F29]/95 border border-amber-400/60 shadow-[0_14px_36px_rgba(0,0,0,0.55)] flex flex-col items-center gap-0.5 max-w-[92vw]"
@@ -1906,7 +2622,13 @@ export default function App() {
       {/* Bottom Strategic Preview Strip + Controls Bar (9:16 Portrait) */}
       <footer className="relative z-20 bg-[#0B161E]/86 backdrop-blur-md border-t border-white/10 shrink-0">
         {/* Live Exact Reward Preview & Resource Personality Meters */}
-        <div className="border-b border-white/8 px-3 py-1">
+        <div
+          className={`border-b border-white/8 px-3 py-1 transition-all ${
+            tutorialDef?.hudFocus === 'objectives'
+              ? 'bg-amber-400/15 ring-1 ring-inset ring-amber-300/75'
+              : ''
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
             {/* Exact coin math & next multiplier preview */}
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
@@ -2011,7 +2733,13 @@ export default function App() {
           {/* Row 1: Objectives + CCW / CW Rotate buttons */}
           <div className="flex items-center justify-between gap-2">
             {/* Relic & Resource Objectives Progress */}
-            <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <div
+              className={`flex items-center gap-2 flex-wrap min-w-0 rounded-xl transition-all ${
+                tutorialDef?.hudFocus === 'objectives'
+                  ? 'px-2 py-1 bg-amber-400/18 ring-2 ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.55)]'
+                  : ''
+              }`}
+            >
               {level.relicTarget ? (
                 <div className="flex items-center gap-1" title="Leva a Fada até ao Santuário verde!">
                   <RelicIcon size={23} />
@@ -2108,16 +2836,26 @@ export default function App() {
             {/* Rotate Selected Pivot Buttons (CCW / CW) */}
             <div
               className={`flex items-center gap-1 p-0.5 rounded-xl bg-[#13242E] border border-white/10 shrink-0 transition-shadow ${
-                tutorialStep === 1 && selectedPivot
-                  ? 'ring-2 ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.55)]'
+                tutorialDef?.hudFocus === 'moves_and_rotate' && selectedPivot
+                  ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.7)]'
                   : ''
               }`}
             >
               <button
-                disabled={!selectedPivot || selectedRingBlocked || isBoardLocked || movesLeft <= 0}
+                disabled={
+                  !selectedPivot ||
+                  selectedRingBlocked ||
+                  isBoardLocked ||
+                  movesLeft <= 0 ||
+                  !tutorialCanRotateCCW
+                }
                 onClick={() => handleRotateButton('ccw')}
                 className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  selectedPivot && !selectedRingBlocked && !isBoardLocked && movesLeft > 0
+                  selectedPivot &&
+                  !selectedRingBlocked &&
+                  !isBoardLocked &&
+                  movesLeft > 0 &&
+                  tutorialCanRotateCCW
                     ? doubleRotateArmed
                       ? 'bg-cyan-300 text-[#051B24] hover:bg-cyan-200 cursor-pointer'
                       : 'bg-amber-400 text-[#1A1204] hover:bg-amber-300 cursor-pointer'
@@ -2135,12 +2873,25 @@ export default function App() {
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{doubleRotateArmed ? '2×' : 'CCW'}</span>
+                {selectedPivot && !selectedRingBlocked && movesLeft > 0 && tutorialCanRotateCCW && (
+                  <span className="text-[9px] font-extrabold opacity-80 tabular-nums">-1</span>
+                )}
               </button>
               <button
-                disabled={!selectedPivot || selectedRingBlocked || isBoardLocked || movesLeft <= 0}
+                disabled={
+                  !selectedPivot ||
+                  selectedRingBlocked ||
+                  isBoardLocked ||
+                  movesLeft <= 0 ||
+                  !tutorialCanRotateCW
+                }
                 onClick={() => handleRotateButton('cw')}
                 className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  selectedPivot && !selectedRingBlocked && !isBoardLocked && movesLeft > 0
+                  selectedPivot &&
+                  !selectedRingBlocked &&
+                  !isBoardLocked &&
+                  movesLeft > 0 &&
+                  tutorialCanRotateCW
                     ? doubleRotateArmed
                       ? 'bg-cyan-300 text-[#051B24] hover:bg-cyan-200 cursor-pointer'
                       : 'bg-amber-400 text-[#1A1204] hover:bg-amber-300 cursor-pointer'
@@ -2158,6 +2909,9 @@ export default function App() {
               >
                 <RotateCw className="w-3.5 h-3.5" />
                 <span>{doubleRotateArmed ? '2×' : 'CW'}</span>
+                {selectedPivot && !selectedRingBlocked && movesLeft > 0 && tutorialCanRotateCW && (
+                  <span className="text-[9px] font-extrabold opacity-80 tabular-nums">-1</span>
+                )}
               </button>
             </div>
           </div>
@@ -2173,7 +2927,11 @@ export default function App() {
                   ? 'bg-gradient-to-b from-rose-400 via-amber-400 to-amber-500 text-[#1A1204] border border-[#FFF3B0]/80 shadow-[0_4px_0_#9A3412] animate-collect-cta hover:brightness-105 active:translate-y-0.5 cursor-pointer'
                   : 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-[#1A1204] border border-[#FFF3B0]/80 shadow-[0_4px_0_#92400E] animate-collect-cta hover:brightness-105 active:translate-y-0.5 cursor-pointer'
                 : 'bg-[#1A2C37] text-slate-500 border border-white/8 cursor-not-allowed'
-            } ${tutorialStep === 2 && canCollect ? 'ring-2 ring-emerald-300' : ''}`}
+            } ${
+              tutorialDef?.hudFocus === 'collect' && canCollect
+                ? 'ring-3 ring-emerald-300 shadow-[0_0_24px_rgba(52,211,153,0.75)]'
+                : ''
+            }`}
           >
             {/* Top line: Action label + multiplier + exact total coins */}
             <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 leading-none">
@@ -2284,11 +3042,15 @@ export default function App() {
         {/* Unified Menu Shell (Vidas/Coins at top + active tab + 5-button BottomNav) */}
         {isMenuScreen && (
           <div className="absolute inset-0 z-40 flex flex-col justify-between overflow-hidden bg-[#0D1E28]">
-            {/* Living Sector-Aware Animated Menu Background (subtle camera pan + leaves/water/snow/embers/clouds) */}
-            <MenuLivingBackdrop
-              chapter={currentMenuChapter}
-              dimmed={screen !== 'TITLE'}
-            />
+            {/* Living Menu Backdrop: Animated Fairy House during Tutorial, or Sector-Aware Living Backdrop for Levels 1+ */}
+            {isTutorialMenu ? (
+              <FairyHouseBackdrop dimmed={screen !== 'TITLE'} />
+            ) : (
+              <MenuLivingBackdrop
+                chapter={currentMenuChapter}
+                dimmed={screen !== 'TITLE'}
+              />
+            )}
 
             {/* Top Vidas & Coins Bar */}
             <TopResourceBar
@@ -2303,6 +3065,9 @@ export default function App() {
                 <TitleOverlay
                   currentChapter={currentMenuChapter}
                   noLivesNotice={noLivesNotice}
+                  isTutorialMenu={isTutorialMenu}
+                  isPreviewingTutorial={previewTutorialMenu && progress.tutorialCompleted}
+                  onExitPreview={() => setPreviewTutorialMenu(false)}
                 />
               )}
 
@@ -2321,6 +3086,12 @@ export default function App() {
                   onOpenEditor={() => handleOpenEditor(null)}
                   onOpenRecipeBook={() => setRecipeBookOpen(true)}
                   onPreviewRegion={(regionId) => setRegionIntroId(regionId)}
+                  onPreviewTutorialMenu={() => {
+                    setPreviewTutorialMenu(true);
+                    setScreen('TITLE');
+                  }}
+                  onPlayInterlude={() => setInterludeMode('preview')}
+                  onOpenInterludeEditor={() => setInterludeEditorOpen(true)}
                 />
               )}
 
@@ -2334,6 +3105,15 @@ export default function App() {
                   onToggleMute={handleToggleMute}
                   onOpenRecipeBook={() => setRecipeBookOpen(true)}
                   onOpenEditor={() => handleOpenEditor(null)}
+                  onOpenInterludeEditor={() => setInterludeEditorOpen(true)}
+                  onOpenLevelPanelEditor={() => setLevelPanelEditorOpen(true)}
+                  backupCounts={{
+                    levels: customLevels.length,
+                    interludes: interludeProjects.length,
+                    panels: Object.keys(levelPanels).length,
+                  }}
+                  onExportBackupJson={handleExportBackupJson}
+                  onImportBackupJson={handleImportBackupJson}
                   onResetProgress={handleResetProgress}
                 />
               )}
@@ -2343,7 +3123,13 @@ export default function App() {
             <BottomNav
               activeScreen={screen}
               onNavigate={handleNavigateMenuTab}
-              onPlay={() => startLevel(nextCampaignLevel)}
+              onPlay={() => {
+                if (isTutorialMenu) {
+                  setInterludeMode('into_tutorial');
+                } else {
+                  startLevel(nextCampaignLevel);
+                }
+              }}
             />
           </div>
         )}
@@ -2367,24 +3153,90 @@ export default function App() {
           />
         )}
 
-        {(screen === 'VICTORY' || screen === 'GAME_OVER') && (
-          <EndOverlay
-            won={screen === 'VICTORY'}
+        {screen === 'PLAYING' && activeEntryPanel && !regionIntroId && !editorOpen && (
+          <LevelPanelView
+            config={activeEntryPanel}
             level={level}
-            coins={coins}
-            bestCoins={bestForLevel}
-            walletCoins={progress.walletCoins}
-            movesLeft={movesLeft}
-            collected={collected}
-            relicsDelivered={relicsDelivered}
-            hasNextLevel={!level.isCustom && level.level < LEVELS.length}
-            onNextLevel={() => startLevel(level.level + 1)}
-            onRetry={() => (level.isCustom ? startCustomLevel(level) : startLevel(level.level))}
-            onOpenLevelSelect={() => setScreen('LEVEL_SELECT')}
-            onBackToEditor={level.isCustom ? () => handleOpenEditor(level) : undefined}
+            stats={{
+              coins: 0,
+              bestCoins: bestForLevel,
+              walletCoins: progress.walletCoins,
+              movesLeft: level.moves,
+              collected: EMPTY_COLLECTED,
+              relicsDelivered: 0,
+              hasNextLevel: !level.isCustom && level.level < LEVELS.length,
+            }}
+            mode="play"
+            muted={progress.muted}
+            onPrimaryAction={() => setActiveEntryPanel(null)}
+            onOpenLevelSelect={() => {
+              setActiveEntryPanel(null);
+              setScreen('LEVEL_SELECT');
+            }}
             onGoMenu={handleGoMenu}
           />
         )}
+
+        {(screen === 'VICTORY' || screen === 'GAME_OVER') &&
+          (() => {
+            const won = screen === 'VICTORY';
+            const hasNextLevel = !level.isCustom && level.level < LEVELS.length;
+            const customResultPanel = resolveActiveLevelPanel(
+              levelPanels,
+              level,
+              won ? 'victory' : 'defeat'
+            );
+            const handleRetry = () =>
+              level.isCustom ? startCustomLevel(level) : startLevel(level.level);
+            if (customResultPanel) {
+              return (
+                <LevelPanelView
+                  config={customResultPanel}
+                  level={level}
+                  stats={{
+                    coins,
+                    bestCoins: bestForLevel,
+                    walletCoins: progress.walletCoins,
+                    movesLeft,
+                    collected,
+                    relicsDelivered,
+                    hasNextLevel,
+                  }}
+                  mode="play"
+                  muted={progress.muted}
+                  onPrimaryAction={
+                    won && hasNextLevel
+                      ? () => startLevel(level.level <= 0 ? 1 : level.level + 1)
+                      : handleRetry
+                  }
+                  onRetry={handleRetry}
+                  onOpenLevelSelect={() => setScreen('LEVEL_SELECT')}
+                  onBackToEditor={level.isCustom ? () => handleOpenEditor(level) : undefined}
+                  onGoMenu={handleGoMenu}
+                />
+              );
+            }
+            return (
+              <EndOverlay
+                won={won}
+                level={level}
+                coins={coins}
+                bestCoins={bestForLevel}
+                walletCoins={progress.walletCoins}
+                movesLeft={movesLeft}
+                collected={collected}
+                relicsDelivered={relicsDelivered}
+                hasNextLevel={hasNextLevel}
+                onNextLevel={() => startLevel(level.level <= 0 ? 1 : level.level + 1)}
+                onPlaySpecialsTutorial={() => startLevel(-1)}
+                onPlayObstaclesTutorial={() => startLevel(-3)}
+                onRetry={handleRetry}
+                onOpenLevelSelect={() => setScreen('LEVEL_SELECT')}
+                onBackToEditor={level.isCustom ? () => handleOpenEditor(level) : undefined}
+                onGoMenu={handleGoMenu}
+              />
+            );
+          })()}
 
         {editorOpen && (
           <LevelEditor
@@ -2408,16 +3260,65 @@ export default function App() {
         {regionIntroId && (
           <RegionIntroCard
             chapter={getStoryChapter(regionIntroId)}
-            isTutorial={
-              screen === 'PLAYING' &&
-              !level.isCustom &&
-              level.level === 1 &&
-              !progress.tutorialCompleted
-            }
+            isTutorial={false}
             onDismiss={() => setRegionIntroId(null)}
           />
         )}
+
+        {interludeMode !== 'none' &&
+          (activeCustomIntro ? (
+            <div className="absolute inset-0 z-50 overflow-hidden bg-[#110B19]">
+              <InterludePlayer
+                project={activeCustomIntro}
+                muted={progress.muted}
+                mode="play"
+                onComplete={() => {
+                  const mode = interludeMode;
+                  setInterludeMode('none');
+                  if (mode === 'into_tutorial') {
+                    startLevel(0);
+                  }
+                }}
+              />
+            </div>
+          ) : (
+            <LuminaInterlude
+              muted={progress.muted}
+              onComplete={() => {
+                const mode = interludeMode;
+                setInterludeMode('none');
+                if (mode === 'into_tutorial') {
+                  startLevel(0);
+                }
+              }}
+            />
+          ))}
       </div>
+
+      {/* Full-Viewport Interlude Studio Editor */}
+      {interludeEditorOpen && (
+        <InterludeEditor
+          projects={interludeProjects}
+          activeIntroId={activeIntroId}
+          muted={progress.muted}
+          onSaveProject={handleSaveInterludeProject}
+          onDeleteProject={handleDeleteInterludeProject}
+          onSetActiveIntroId={handleSetActiveIntroId}
+          onClose={() => setInterludeEditorOpen(false)}
+        />
+      )}
+
+      {/* Full-Viewport Level Entry & Result Panel Studio Editor */}
+      {levelPanelEditorOpen && (
+        <LevelPanelEditor
+          store={levelPanels}
+          customLevels={customLevels}
+          muted={progress.muted}
+          onSavePanel={handleSaveLevelPanel}
+          onDeletePanel={handleDeleteLevelPanel}
+          onClose={() => setLevelPanelEditorOpen(false)}
+        />
+      )}
 
       {/* Screen-space Flying Gold Coins */}
       <FlyingCoinsLayer coins={flyingCoins} onArrive={handleCoinArrive} />

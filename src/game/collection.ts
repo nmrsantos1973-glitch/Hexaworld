@@ -25,6 +25,13 @@ import {
 const WALL_BONUS_COINS = 25;
 const THAW_BONUS_COINS = 15;
 const CRACK_BONUS_COINS = 15;
+const VINE_BONUS_COINS = 20;
+const WEB_BONUS_COINS = 20;
+const SMOKE_BONUS_COINS = 25;
+const CURSED_BONUS_COINS = 35;
+const MAGMA_CRACK_BONUS_COINS = 20;
+const MAGMA_SHATTER_BONUS_COINS = 60;
+const MIRROR_SHATTER_BONUS_COINS = 40;
 const MULTI_OBJECTIVE_BONUS_COINS = 75;
 
 export interface PlanCollectionOptions {
@@ -33,6 +40,7 @@ export interface PlanCollectionOptions {
   objectives?: LevelObjective[];
   currentCollected?: Record<ResourceType, number>;
   inactiveCellSet?: ReadonlySet<string>;
+  detachedCellSet?: ReadonlySet<string>;
 }
 
 /**
@@ -66,13 +74,21 @@ export function planCollection(
     ember: 0,
   };
   const inactiveCellSet = opts.inactiveCellSet;
+  const detachedCellSet = opts.detachedCellSet;
 
-  const clusters = detectClusters(board, inactiveCellSet);
+  const clusters = detectClusters(board, inactiveCellSet, detachedCellSet);
   const collectedKeySet = new Set<string>();
   const activatedSpecialSet = new Set<string>();
   const destroyedWallKeySet = new Set<string>();
   const unlockedIceKeySet = new Set<string>();
   const crackedStoneKeySet = new Set<string>();
+  const cutVineKeySet = new Set<string>();
+  const clearedWebKeySet = new Set<string>();
+  const clearedSmokeKeySet = new Set<string>();
+  const neutralizedCursedKeySet = new Set<string>();
+  const crackedMagmaKeySet = new Set<string>();
+  const shatteredMagmaKeySet = new Set<string>();
+  const shatteredMirrorKeySet = new Set<string>();
   const specialRemovedKeySet = new Set<string>();
 
   const activatedBombs: string[] = [];
@@ -82,20 +98,69 @@ export function planCollection(
   const bombBlasts: CollectionPlan['bombBlasts'] = [];
   const rainbowBeams: CollectionPlan['rainbowBeams'] = [];
 
-  // 1. Collect all eligible 4+ connected clusters (ordinary unfrozen/unreinforced + Rainbow)
+  const applyObstacleHit = (key: string, tile: Tile, isSpecialBlast: boolean): boolean => {
+    if (tile.kind === 'obstacle') {
+      if (tile.obstacle === 'wall') {
+        if (isSpecialBlast) destroyedWallKeySet.add(key);
+        return true;
+      }
+      if (tile.obstacle === 'mirror') {
+        if (isSpecialBlast) shatteredMirrorKeySet.add(key);
+        return true;
+      }
+      if (tile.obstacle === 'magma') {
+        if (isSpecialBlast || (tile.magmaHp ?? 2) <= 1) {
+          shatteredMagmaKeySet.add(key);
+        } else {
+          crackedMagmaKeySet.add(key);
+        }
+        return true;
+      }
+      return true;
+    }
+
+    if (tile.frozen) {
+      unlockedIceKeySet.add(key);
+      return true;
+    }
+    if (tile.vined) {
+      cutVineKeySet.add(key);
+      return true;
+    }
+    if (tile.webbed) {
+      clearedWebKeySet.add(key);
+      return true;
+    }
+    if (tile.smoked) {
+      clearedSmokeKeySet.add(key);
+      return true;
+    }
+    if ((tile.cursedTurns ?? 0) > 0) {
+      neutralizedCursedKeySet.add(key);
+      return true;
+    }
+    if (tile.reinforced) {
+      if (isSpecialBlast) {
+        specialRemovedKeySet.add(key);
+        collectedKeySet.add(key);
+      } else {
+        crackedStoneKeySet.add(key);
+      }
+      return true;
+    }
+    return false;
+  };
+
+  // 1. Collect all eligible 4+ connected clusters (ordinary unmodified + Rainbow)
   for (const cluster of clusters) {
     for (const key of cluster.cellKeys) {
       collectedKeySet.add(key);
 
-      // Ordinary cluster collection thaws adjacent Ice and cracks Reinforced Stone
+      // Ordinary cluster collection clears adjacent Ice, Vines, Webs, Smoke, Cursed, and cracks Armor/Magma
       for (const nKey of getValidNeighborKeys(key)) {
         const nTile = board.get(nKey);
         if (!nTile) continue;
-        if (nTile.frozen) {
-          unlockedIceKeySet.add(nKey);
-        } else if (nTile.reinforced) {
-          crackedStoneKeySet.add(nKey);
-        }
+        applyObstacleHit(nKey, nTile, false);
       }
     }
 
@@ -109,18 +174,11 @@ export function planCollection(
           const targets = cluster.cellKeys.filter((k) => k !== key);
           rainbowBeams.push({ originKey: key, targetKeys: targets, resource: cluster.resource });
 
-          // Rainbow Gem effect shatters adjacent Walls, breaks Reinforced Stone, thaws Ice
+          // Rainbow Gem effect shatters adjacent Walls/Mirrors/Magma, breaks Armor, clears wrappers
           for (const nKey of getValidNeighborKeys(key)) {
             const nTile = board.get(nKey);
             if (!nTile) continue;
-            if (nTile.kind === 'obstacle' && nTile.obstacle === 'wall') {
-              destroyedWallKeySet.add(nKey);
-            } else if (nTile.frozen) {
-              unlockedIceKeySet.add(nKey);
-            } else if (nTile.reinforced) {
-              specialRemovedKeySet.add(nKey);
-              collectedKeySet.add(nKey);
-            }
+            applyObstacleHit(nKey, nTile, true);
           }
         }
       }
@@ -128,7 +186,6 @@ export function planCollection(
   }
 
   // 2. Deliberate activation of existing ACTIVE Bombs & Magnets (and Special-Piece Combinations!)
-  // NOTE: Combos consume BOTH specials cleanly in one single pass — no infinite loops!
   const candidateSpecials = getActiveSpecialKeys(board, inactiveCellSet);
   const specialsToActivate: string[] = [];
 
@@ -196,12 +253,7 @@ export function planCollection(
         for (const ak of combo.affectedKeys) {
           const at = board.get(ak);
           if (!at || at.kind === 'relic') continue;
-          if (at.kind === 'obstacle' && at.obstacle === 'wall') {
-            destroyedWallKeySet.add(ak);
-          } else if (at.frozen) {
-            unlockedIceKeySet.add(ak);
-          } else {
-            if (at.reinforced) specialRemovedKeySet.add(ak);
+          if (!applyObstacleHit(ak, at, true)) {
             collectedKeySet.add(ak);
           }
         }
@@ -209,29 +261,37 @@ export function planCollection(
       }
     }
 
-    // Standard single special activation (Bomb removes ALL 6 non-relic neighbors; Magnet pulls ALL matching!)
+    // Standard single special activation
     activatedSpecialSet.add(spKey);
     collectedKeySet.add(spKey);
 
     if (spTile.special === 'bomb') {
       activatedBombs.push(spKey);
-      const targets = getBombTargets(board, spKey, inactiveCellSet);
-      const allNeighbors = getValidNeighborKeys(spKey).filter(
-        (nk) => board.get(nk)?.kind !== 'relic'
+      const targets = getBombTargets(board, spKey, inactiveCellSet, detachedCellSet);
+      const hitSet = new Set<string>(
+        getValidNeighborKeys(spKey).filter((nk) => board.get(nk)?.kind !== 'relic')
       );
-      bombBlasts.push({ originKey: spKey, hitKeys: allNeighbors, expanded: false });
+      for (const dk of targets.detachedReachKeys) hitSet.add(dk);
+      bombBlasts.push({
+        originKey: spKey,
+        hitKeys: Array.from(hitSet),
+        expanded: targets.detachedReachKeys.length > 0,
+      });
 
       for (const nk of targets.matchingKeys) {
         const nt = board.get(nk);
         if (!nt || nt.kind === 'relic') continue;
-        if (nt.reinforced) specialRemovedKeySet.add(nk);
-        collectedKeySet.add(nk);
+        if (!applyObstacleHit(nk, nt, true)) {
+          collectedKeySet.add(nk);
+        }
       }
       for (const wk of targets.wallKeys) {
-        destroyedWallKeySet.add(wk);
+        const wt = board.get(wk);
+        if (wt) applyObstacleHit(wk, wt, true);
       }
       for (const ik of targets.iceKeys) {
-        unlockedIceKeySet.add(ik);
+        const it = board.get(ik);
+        if (it) applyObstacleHit(ik, it, true);
       }
     } else if (spTile.special === 'magnet') {
       const targets = getMagnetTargets(board, spKey, inactiveCellSet);
@@ -245,7 +305,8 @@ export function planCollection(
         collectedKeySet.add(mk);
       }
       for (const ik of targets.iceKeys) {
-        unlockedIceKeySet.add(ik);
+        const it = board.get(ik);
+        if (it) applyObstacleHit(ik, it, true);
       }
 
       activatedMagnets.push({
@@ -257,7 +318,6 @@ export function planCollection(
   }
 
   // 3. Determine newly created special pieces from qualifying clusters (size >= 6)
-  // Newly spawned specials NEVER activate in this same turn!
   const qualifying = clusters
     .filter((c) => c.specialReward !== null)
     .sort((a, b) => b.size - a.size);
@@ -281,16 +341,11 @@ export function planCollection(
     });
   }
 
-  // Ensure Relics are NEVER collected/destroyed by clusters, bombs, magnets, or combos
+  // Ensure Relics are NEVER collected/destroyed
   for (const ck of Array.from(collectedKeySet)) {
     if (board.get(ck)?.kind === 'relic') {
       collectedKeySet.delete(ck);
     }
-  }
-
-  // Ensure thawed Ice tiles stay on board as playable resources
-  for (const ik of unlockedIceKeySet) {
-    collectedKeySet.delete(ik);
   }
 
   // Any reinforced stone destroyed outright by a special is NOT merely cracked
@@ -298,14 +353,35 @@ export function planCollection(
     crackedStoneKeySet.delete(srk);
   }
 
-  // Ensure merely cracked reinforced stones stay on board (downgraded to ordinary stone)
-  for (const ck of crackedStoneKeySet) {
-    collectedKeySet.delete(ck);
+  // Any magma stone shattered outright by a special/2nd hit is NOT merely cracked
+  for (const smk of shatteredMagmaKeySet) {
+    crackedMagmaKeySet.delete(smk);
   }
 
-  // Include smashed Walls in collected set for count & direct refill
+  // Ensure unlocked/cleaned/cracked tiles stay on board rather than being deleted
+  for (const keepSet of [
+    unlockedIceKeySet,
+    crackedStoneKeySet,
+    cutVineKeySet,
+    clearedWebKeySet,
+    clearedSmokeKeySet,
+    neutralizedCursedKeySet,
+    crackedMagmaKeySet,
+  ]) {
+    for (const k of keepSet) {
+      collectedKeySet.delete(k);
+    }
+  }
+
+  // Include shattered obstacles in collected set for count & gravity refill
   for (const wk of destroyedWallKeySet) {
     collectedKeySet.add(wk);
+  }
+  for (const smk of shatteredMagmaKeySet) {
+    collectedKeySet.add(smk);
+  }
+  for (const mirk of shatteredMirrorKeySet) {
+    collectedKeySet.add(mirk);
   }
 
   // 4. Count collected ordinary resources (for objectives & meters)
@@ -350,6 +426,13 @@ export function planCollection(
   const destroyedWallKeys = Array.from(destroyedWallKeySet);
   const unlockedIceKeys = Array.from(unlockedIceKeySet);
   const crackedStoneKeys = Array.from(crackedStoneKeySet);
+  const cutVineKeys = Array.from(cutVineKeySet);
+  const clearedWebKeys = Array.from(clearedWebKeySet);
+  const clearedSmokeKeys = Array.from(clearedSmokeKeySet);
+  const neutralizedCursedKeys = Array.from(neutralizedCursedKeySet);
+  const crackedMagmaKeys = Array.from(crackedMagmaKeySet);
+  const shatteredMagmaKeys = Array.from(shatteredMagmaKeySet);
+  const shatteredMirrorKeys = Array.from(shatteredMirrorKeySet);
 
   const totalCollectedCount = collectedKeys.length;
   const baseValue = totalCollectedCount * BASE_COIN_VALUE;
@@ -363,6 +446,14 @@ export function planCollection(
   const wallBonusCoins = destroyedWallKeys.length * WALL_BONUS_COINS;
   const thawBonusCoins = unlockedIceKeys.length * THAW_BONUS_COINS;
   const crackBonusCoins = crackedStoneKeys.length * CRACK_BONUS_COINS;
+  const obstacleBonusCoins =
+    cutVineKeys.length * VINE_BONUS_COINS +
+    clearedWebKeys.length * WEB_BONUS_COINS +
+    clearedSmokeKeys.length * SMOKE_BONUS_COINS +
+    neutralizedCursedKeys.length * CURSED_BONUS_COINS +
+    crackedMagmaKeys.length * MAGMA_CRACK_BONUS_COINS +
+    shatteredMagmaKeys.length * MAGMA_SHATTER_BONUS_COINS +
+    shatteredMirrorKeys.length * MIRROR_SHATTER_BONUS_COINS;
 
   const totalSpecialBonus =
     clusterBonusCoins +
@@ -371,6 +462,7 @@ export function planCollection(
     wallBonusCoins +
     thawBonusCoins +
     crackBonusCoins +
+    obstacleBonusCoins +
     multiObjectiveBonusCoins;
 
   const totalCoins = multipliedBaseCoins + totalSpecialBonus;
@@ -394,6 +486,13 @@ export function planCollection(
     destroyedWallKeys,
     unlockedIceKeys,
     crackedStoneKeys,
+    cutVineKeys,
+    clearedWebKeys,
+    clearedSmokeKeys,
+    neutralizedCursedKeys,
+    crackedMagmaKeys,
+    shatteredMagmaKeys,
+    shatteredMirrorKeys,
     nextMeters: meterUpdate.nextMeters,
     crystalMeterTriggered: meterUpdate.crystalTriggeredCount > 0,
     energyChargeGained: meterUpdate.energyChargesGained,
@@ -411,6 +510,7 @@ export function planCollection(
       wallBonusCoins,
       thawBonusCoins,
       crackBonusCoins,
+      obstacleBonusCoins,
       multiObjectiveBonusCoins,
       totalSpecialBonus,
       totalCoins,
@@ -427,7 +527,7 @@ export function planCollection(
 }
 
 /**
- * Applies removals, Ice unlocks, Reinforced Stone cracks, and Special spawns.
+ * Applies removals, Ice/Vine/Web/Smoke/Cursed unlocks, Reinforced/Magma cracks, and Special spawns.
  */
 export function applyCollectionPlan(board: HexBoardMap, plan: CollectionPlan): {
   boardAfterClear: HexBoardMap;
@@ -469,6 +569,41 @@ export function applyCollectionPlan(board: HexBoardMap, plan: CollectionPlan): {
     const existing = nextBoard.get(stoneKey);
     if (existing && existing.kind === 'resource') {
       nextBoard.set(stoneKey, { ...existing, reinforced: false, justCracked: true });
+    }
+  }
+
+  for (const vineKey of plan.cutVineKeys) {
+    const existing = nextBoard.get(vineKey);
+    if (existing && existing.kind === 'resource') {
+      nextBoard.set(vineKey, { ...existing, vined: false, justThawed: true });
+    }
+  }
+
+  for (const webKey of plan.clearedWebKeys) {
+    const existing = nextBoard.get(webKey);
+    if (existing && existing.kind === 'resource') {
+      nextBoard.set(webKey, { ...existing, webbed: false, justThawed: true });
+    }
+  }
+
+  for (const smokeKey of plan.clearedSmokeKeys) {
+    const existing = nextBoard.get(smokeKey);
+    if (existing && existing.kind === 'resource') {
+      nextBoard.set(smokeKey, { ...existing, smoked: false, justThawed: true });
+    }
+  }
+
+  for (const cursedKey of plan.neutralizedCursedKeys) {
+    const existing = nextBoard.get(cursedKey);
+    if (existing && existing.kind === 'resource') {
+      nextBoard.set(cursedKey, { ...existing, cursedTurns: undefined, justThawed: true });
+    }
+  }
+
+  for (const magmaKey of plan.crackedMagmaKeys) {
+    const existing = nextBoard.get(magmaKey);
+    if (existing && existing.kind === 'obstacle' && existing.obstacle === 'magma') {
+      nextBoard.set(magmaKey, { ...existing, magmaHp: 1, justCracked: true });
     }
   }
 

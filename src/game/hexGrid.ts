@@ -3,14 +3,14 @@ import { AxialCoord, BOARD_RADIUS, BoardShape, HEX_SIZE, LevelDefinition } from 
 const SQRT3 = Math.sqrt(3);
 
 /**
- * Pointy-top hex neighbor directions in exact clockwise screen order
+ * Flat-top hex neighbor directions in exact clockwise screen order
  * (x right, y down):
- * 0: E  (+1,  0) ->   0 deg
- * 1: SE ( 0, +1) ->  60 deg
- * 2: SW (-1, +1) -> 120 deg
- * 3: W  (-1,  0) -> 180 deg
- * 4: NW ( 0, -1) -> 240 deg
- * 5: NE (+1, -1) -> 300 deg
+ * 0: SE (+1,  0) ->  30 deg
+ * 1: S  ( 0, +1) ->  90 deg
+ * 2: SW (-1, +1) -> 150 deg
+ * 3: NW (-1,  0) -> 210 deg
+ * 4: N  ( 0, -1) -> 270 deg
+ * 5: NE (+1, -1) -> 330 deg
  */
 export const HEX_DIRECTIONS: readonly AxialCoord[] = [
   { q: 1, r: 0 },
@@ -71,7 +71,17 @@ export const BOARD_SHAPE_PRESETS: readonly BoardShapeMeta[] = [
   { id: 'ring', label: 'Citadel Ring', description: 'Hollow center sanctum' },
   { id: 'hourglass', label: 'Hourglass', description: 'Pinched valley waist' },
   { id: 'temple', label: 'Temple', description: 'Twin-winged hall' },
+  { id: 'islands', label: 'Ilhas Flutuantes', description: 'Peças isoladas só com Especiais' },
 ];
+
+const FLOATING_ISLAND_KEYS = new Set([
+  // Top twin floating islands (row r = -4, separated by empty row r = -3)
+  '0,-4', '1,-4',
+  '3,-4', '4,-4',
+  // Bottom twin floating islands (row r = 4, separated by empty row r = 3)
+  '-4,4', '-3,4',
+  '-1,4', '0,4',
+]);
 
 /** Returns axial coordinates for any board shape preset (or custom cell list). */
 export function getBoardCoordsForShape(
@@ -113,6 +123,13 @@ export function getBoardCoordsForShape(
         ]);
         return !corners.has(k);
       });
+    case 'islands':
+      // Central 39-cell playable island (|r| <= 2) + 4 detached twin-hex floating islands (r = ±4)
+      // separated by an open 1-hex sky gap (r = ±3). Detached pieces can ONLY be collected by Specials!
+      return BOARD_COORDS.filter((c) => {
+        if (Math.abs(c.r) <= 2) return true;
+        return FLOATING_ISLAND_KEYS.has(coordKey(c.q, c.r));
+      });
     case 'hexagon':
     default:
       return [...BOARD_COORDS];
@@ -125,6 +142,58 @@ export function getLevelBoardCoords(level: Pick<LevelDefinition, 'boardShape' | 
 
 export function getLevelBoardKeySet(level: Pick<LevelDefinition, 'boardShape' | 'boardCells'>): Set<string> {
   return new Set(getLevelBoardCoords(level).map((c) => coordKey(c.q, c.r)));
+}
+
+/**
+ * Automatically detects all cells that are physically disconnected from the main board.
+ * Finds connected components over `coords`: the largest component is the main board, and
+ * every cell belonging to smaller disconnected islands is returned as a detached special-only cell.
+ * Works seamlessly for both the 'islands' preset AND any custom detached islands painted in the Editor!
+ */
+export function getDetachedBoardKeys(coords: readonly AxialCoord[]): Set<string> {
+  if (coords.length === 0) return new Set();
+  const keySet = new Set(coords.map((c) => coordKey(c.q, c.r)));
+  const visited = new Set<string>();
+  const components: string[][] = [];
+
+  for (const startKey of keySet) {
+    if (visited.has(startKey)) continue;
+    const queue: string[] = [startKey];
+    const comp: string[] = [];
+    visited.add(startKey);
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      comp.push(curr);
+      const { q, r } = parseCoordKey(curr);
+      for (const d of HEX_DIRECTIONS) {
+        const nk = coordKey(q + d.q, r + d.r);
+        if (keySet.has(nk) && !visited.has(nk)) {
+          visited.add(nk);
+          queue.push(nk);
+        }
+      }
+    }
+    components.push(comp);
+  }
+
+  if (components.length <= 1) return new Set();
+
+  // Largest component is the main playable board; tie-break by proximity to (0,0)
+  components.sort((a, b) => {
+    if (b.length !== a.length) return b.length - a.length;
+    const minDist = (list: string[]) =>
+      Math.min(...list.map((k) => hexDistance(parseCoordKey(k), { q: 0, r: 0 })));
+    return minDist(a) - minDist(b);
+  });
+
+  const detached = new Set<string>();
+  for (let i = 1; i < components.length; i++) {
+    for (const k of components[i]) {
+      detached.add(k);
+    }
+  }
+  return detached;
 }
 
 /**
@@ -156,11 +225,11 @@ export function isValidRotationCenter(
   return HEX_DIRECTIONS.every((d) => boardKeySet.has(coordKey(q + d.q, r + d.r)));
 }
 
-/** Pointy-top axial coordinate to pixel position relative to board origin (0, 0). */
+/** Flat-top axial coordinate to pixel position relative to board origin (0, 0). */
 export function axialToPixel(q: number, r: number, size = HEX_SIZE): { x: number; y: number } {
   return {
-    x: size * SQRT3 * (q + r / 2),
-    y: size * 1.5 * r,
+    x: size * 1.5 * q,
+    y: size * SQRT3 * (r + q / 2),
   };
 }
 
@@ -169,11 +238,11 @@ export function keyToPixel(key: string, size = HEX_SIZE): { x: number; y: number
   return axialToPixel(q, r, size);
 }
 
-/** Returns exact SVG bounding box around active board cells with cartoon rim padding. */
+/** Returns exact SVG bounding box around active board cells with optional asymmetric padding. */
 export function computeBoardBounds(
   coords: readonly AxialCoord[],
   size = HEX_SIZE,
-  padding = 48
+  padding: number | { x: number; top: number; bottom: number } = 48
 ): { minX: number; minY: number; width: number; height: number } {
   if (coords.length === 0) {
     return { minX: -432, minY: -432, width: 864, height: 864 };
@@ -189,18 +258,23 @@ export function computeBoardBounds(
     if (p.y < minY) minY = p.y;
     if (p.y > maxY) maxY = p.y;
   }
-  const rx = size * 0.96 + padding;
-  const ry = size * 1.06 + padding;
+  const padX = typeof padding === 'number' ? padding : padding.x;
+  const padTop = typeof padding === 'number' ? padding : padding.top;
+  const padBottom = typeof padding === 'number' ? padding : padding.bottom;
+  // Exact flat-top hex half-width is size * 1.0, half-height is size * SQRT3 / 2
+  const rx = size + padX;
+  const ryTop = (size * SQRT3) / 2 + padTop;
+  const ryBottom = (size * SQRT3) / 2 + padBottom;
   return {
     minX: minX - rx,
-    minY: minY - ry,
+    minY: minY - ryTop,
     width: maxX - minX + rx * 2,
-    height: maxY - minY + ry * 2,
+    height: maxY - minY + ryTop + ryBottom,
   };
 }
 
 /**
- * Returns the 6 vertices of a pointy-top hex centered at (cx, cy).
+ * Returns the 6 vertices of a flat-top hex centered at (cx, cy).
  * Vertex order aligns edge v[i] -> v[(i+1)%6] directly with HEX_DIRECTIONS[i].
  */
 export function getHexVertices(
@@ -210,7 +284,7 @@ export function getHexVertices(
 ): Array<{ x: number; y: number }> {
   const vertices: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < 6; i++) {
-    const angleDeg = 60 * i - 30;
+    const angleDeg = 60 * i;
     const angleRad = (Math.PI / 180) * angleDeg;
     vertices.push({
       x: cx + radius * Math.cos(angleRad),

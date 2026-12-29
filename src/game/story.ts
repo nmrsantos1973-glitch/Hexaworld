@@ -1,5 +1,4 @@
 import bgMenuKingdom from '../assets/images/bg_menu_kingdom_1798389880214.jpg';
-import fairyPortraitHero from '../assets/images/fairy_godmother_hero_1798394323170.jpg';
 import bgFlorestaSussurros from '../assets/images/region_floresta_sussurros_1798394324111.jpg';
 import bgGrutasCristais from '../assets/images/region_grutas_cristais_1798394324677.jpg';
 import bgReinoGelo from '../assets/images/region_reino_gelo_1798394325162.jpg';
@@ -16,9 +15,23 @@ import { StoryChapterId } from './types';
 
 export const GAME_TITLE = 'HexaMatch';
 export const GAME_SUBTITLE = 'A Fada das Mil Poções';
-export const FAIRY_NAME = 'Fada Pipoca';
+export const FAIRY_NAME = 'Fada Lumina';
 export const MENU_BACKDROP_SRC = bgMenuKingdom;
-export const FAIRY_PORTRAIT_SRC = fairyPortraitHero;
+
+export const LUMINA_POSES = {
+  happy: '/assets/aistudio/unnamed_e666ddda.png',
+  clumsy: '/assets/aistudio/Sem_objetos_e1e99718_a681e20f.png',
+  sad: '/assets/aistudio/Triste_outra_postura_1904af07_af50cb87.png',
+  crying: '/assets/aistudio/Chorar__muda_postura_6c63475c_6dcda8f2.png',
+} as const;
+
+export const LUMINA_WORKSHOP_SCENES = {
+  window: '/assets/aistudio/Facing_the_round_window_f6983c4f_e8c233d2.jpg',
+  messy: '/assets/aistudio/Retira_fairy_Alguma_bagun_u00e7a_fae80e4f_2b9f8864.jpg',
+  wide: '/assets/aistudio/Outro__ngulo_6c061363_ba36f975.jpg',
+} as const;
+
+export const FAIRY_PORTRAIT_SRC = LUMINA_POSES.happy;
 
 export type RegionAtmosphereKind = 'fireflies' | 'crystals' | 'snow' | 'embers' | 'stars';
 

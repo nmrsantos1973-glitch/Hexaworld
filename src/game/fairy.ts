@@ -233,7 +233,67 @@ export const POTION_RECIPES: readonly PotionRecipe[] = [
   },
 ];
 
+export const TUTORIAL_RECIPE: PotionRecipe = {
+  level: 0,
+  name: 'Elixir de Aprendiz',
+  effect: 'A primeira poção preparada na Casa da Fada Lumina',
+  regionId: 'forest',
+  bottleColor: '#D946EF',
+  glowColor: 'rgba(217, 70, 239, 0.55)',
+  orderText:
+    'Bem-vindo à minha casa! Roda um anel de 6 peças para juntar 4+ essências iguais e carrega em Recolher!',
+  successQuip:
+    'Brilhante! Já sabes jogar — agora vamos explorar a Floresta dos Sussurros no Nível 1!',
+  failQuip: 'Sem problema! Na minha casa podemos treinar quantas vezes quiseres!',
+};
+
+export const SPECIALS_TUTORIAL_RECIPE: PotionRecipe = {
+  level: -1,
+  name: 'Elixir das Peças Especiais',
+  effect: 'Domina Bomba (6+), Prisma (7+), Íman (8+) e Super Combos com a Fada Melvina',
+  regionId: 'crystal',
+  bottleColor: '#06B6D4',
+  glowColor: 'rgba(6, 182, 212, 0.58)',
+  orderText:
+    'Na Oficina das Especiais, aprende a detonar Bombas, usar Prismas curinga, disparar Ímanes e unir 2 especiais num Combo!',
+  successQuip:
+    'Espetacular! Já és um verdadeiro mestre das Peças Especiais e dos Super Combos!',
+  failQuip: 'Sem problema! Na Oficina das Especiais podes treinar quantas vezes quiseres!',
+};
+
+export const ISLANDS_CHALLENGE_RECIPE: PotionRecipe = {
+  level: -2,
+  name: 'Elixir das Ilhas Flutuantes',
+  effect: 'Recolhe peças desacopladas no céu usando apenas Peças Especiais',
+  regionId: 'citadel',
+  bottleColor: '#38BDF8',
+  glowColor: 'rgba(56, 189, 248, 0.62)',
+  orderText:
+    'As ilhas flutuantes estão separadas do tabuleiro! Usa Ímanes, Bombas na borda ou Super Combos para as recolher!',
+  successQuip:
+    'Incrível! Alcançaste todas as ilhas flutuantes com mestria nas Peças Especiais!',
+  failQuip: 'Quase lá! Cria Bombas na borda ou Ímanes para puxar peças das ilhas isoladas!',
+};
+
+export const OBSTACLES_TUTORIAL_RECIPE: PotionRecipe = {
+  level: -3,
+  name: 'Elixir dos Obstáculos',
+  effect: 'Domina Gelo, Armadura, Peças Desacopladas, Casa Nula e Peça da Fada',
+  regionId: 'sanctuary',
+  bottleColor: '#34D399',
+  glowColor: 'rgba(52, 211, 153, 0.58)',
+  orderText:
+    'Aprende com a Fada Melvina a partir Gelo, rachar Armaduras, alcançar Ilhas Desacopladas e guiar a Fada ao Santuário!',
+  successQuip:
+    'Brilhante! Já dominas todos os obstáculos e peças especiais do reino encantado!',
+  failQuip: 'Sem problema! Na Academia dos Obstáculos podes treinar quantas vezes quiseres!',
+};
+
 export function getRecipeForLevel(levelNumber: number): PotionRecipe {
+  if (levelNumber === 0) return TUTORIAL_RECIPE;
+  if (levelNumber === -1) return SPECIALS_TUTORIAL_RECIPE;
+  if (levelNumber === -2) return ISLANDS_CHALLENGE_RECIPE;
+  if (levelNumber === -3) return OBSTACLES_TUTORIAL_RECIPE;
   return POTION_RECIPES.find((r) => r.level === levelNumber) ?? POTION_RECIPES[0];
 }
 

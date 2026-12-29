@@ -11,13 +11,35 @@ export interface RotationResult {
   moved: Array<{ fromKey: string; toKey: string }>;
 }
 
-/** Frozen tiles now rotate & fall freely; only wall obstacles remain anchored. */
-export function isTileImmovable(tile: { kind: string; frozen?: boolean } | undefined): boolean {
+/** Obstacles (Wall, Mirror, Magma) and Spiny Vines stay anchored and block rings/gravity. */
+export function isTileImmovable(
+  tile: { kind: string; frozen?: boolean; vined?: boolean } | undefined
+): boolean {
   if (!tile) return false;
-  return tile.kind === 'obstacle';
+  return tile.kind === 'obstacle' || Boolean(tile.vined);
 }
 
-/** Returns true if any of the 6 ring tiles around `centerKey` is an immovable obstacle. */
+/** Returns true if the pivot cell holds an Inverted Mirror Crystal that reverses ring spin. */
+export function isMirrorPivot(board: HexBoardMap, centerKey: string | null): boolean {
+  if (!centerKey) return false;
+  const tile = board.get(centerKey);
+  return Boolean(tile && tile.kind === 'obstacle' && tile.obstacle === 'mirror');
+}
+
+/** Returns +1 extra move cost if any tile in the 6-cell ring around `centerKey` has a Spider Web. */
+export function getRingWebExtraCost(
+  board: HexBoardMap,
+  centerKey: string | null,
+  boardKeySet?: ReadonlySet<string>
+): number {
+  if (!centerKey) return 0;
+  const activeSet = boardKeySet ?? BOARD_KEY_SET;
+  if (!isValidRotationCenter(centerKey, activeSet)) return 0;
+  const ringKeys = getNeighborKeys(centerKey);
+  return ringKeys.some((k) => Boolean(board.get(k)?.webbed)) ? 1 : 0;
+}
+
+/** Returns true if any of the 6 ring tiles around `centerKey` is an immovable obstacle or Spiny Vine. */
 export function isRingBlocked(
   board: HexBoardMap,
   centerKey: string,
